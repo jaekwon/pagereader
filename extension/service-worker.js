@@ -10,14 +10,12 @@ const piperHost = {
       this.callbacks.push(callback)
     }
   },
-  async ready({requestFocus}) {
+  async ready() {
     let serviceReady = false
     try {
-      serviceReady = await this.sendRequest("areYouThere", {requestFocus})
+      serviceReady = await this.sendRequest("areYouThere", {})
     }
-    catch (err) {
-      await chrome.tabs.create({url: "index.html?showTest=1", pinned: true, active: requestFocus})
-    }
+    catch (err) {}
     if (!serviceReady) {
       await new Promise(f => this.serviceReadyTopic.subscribeOnce(f))
     }
@@ -62,11 +60,10 @@ chrome.runtime.onMessage.addListener(extDispatcher.dispatch)
 
 
 
-//extension button action
+//extension button action - open side panel
 
-chrome.action.onClicked.addListener(() => {
-  piperHost.ready({requestFocus: true})
-    .catch(console.error)
+chrome.action.onClicked.addListener(async (tab) => {
+  await chrome.sidePanel.open({tabId: tab.id})
 })
 
 chrome.runtime.onInstalled.addListener(details => {
@@ -75,10 +72,11 @@ chrome.runtime.onInstalled.addListener(details => {
     title: "Read from here",
     contexts: ["selection", "page"]
   })
-  if (details.reason == "install") {
-    piperHost.ready({requestFocus: true})
-      .catch(console.error)
-  }
+  chrome.contextMenus.create({
+    id: "stop-reading",
+    title: "Stop reading",
+    contexts: ["selection", "page"]
+  })
 })
 
 
@@ -86,7 +84,7 @@ chrome.runtime.onInstalled.addListener(details => {
 
 async function readFromTab(tabId) {
   console.log("readFromTab", tabId)
-  await piperHost.ready({requestFocus: false})
+  await piperHost.ready()
   const results = await chrome.scripting.executeScript({
     target: {tabId},
     files: ["content-script.js"]
@@ -98,9 +96,17 @@ async function readFromTab(tabId) {
   }
 }
 
-chrome.contextMenus.onClicked.addListener((info, tab) => {
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === "read-from-here") {
-    readFromTab(tab.id).catch(err => console.error("readFromTab error:", JSON.stringify(err), err))
+    try {
+      await chrome.sidePanel.open({tabId: tab.id})
+      await readFromTab(tab.id)
+    } catch (err) {
+      console.error("readFromTab error:", JSON.stringify(err), err)
+    }
+  }
+  if (info.menuItemId === "stop-reading") {
+    piperHost.sendRequest("stop").catch(console.error)
   }
 })
 
@@ -119,7 +125,7 @@ chrome.ttsEngine.onSpeak.addListener(async (utterance, options, sendTtsEvent) =>
       sendTtsEvent({type: "dummy"})
     })
     console.debug("speechId", speechId)
-    await piperHost.ready({requestFocus: false})
+    await piperHost.ready()
     await piperHost.sendRequest("speak", {speechId, utterance, ...options})
   }
   catch (err) {

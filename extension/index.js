@@ -41,14 +41,7 @@ window.addEventListener("message", event => {
 //handle messages from extension service worker
 
 const extDispatcher = makeDispatcher("piper-host", {
-  async areYouThere({requestFocus}) {
-    if (requestFocus) {
-      const tab = await chrome.tabs.getCurrent()
-      await Promise.all([
-        chrome.windows.update(tab.windowId, {focused: true}),
-        chrome.tabs.update(tab.id, {active: true})
-      ])
-    }
+  async areYouThere() {
     return !!piperService
   },
   speak(args) {
@@ -78,6 +71,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     sendResponse(res)
   })
+})
+
+//stop button
+
+document.getElementById("stop-btn").addEventListener("click", () => {
+  if (piperService) {
+    piperService.sendRequest("stop").catch(console.error)
+  }
 })
 
 function notifyServiceWorker(method, args) {

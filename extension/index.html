@@ -6,17 +6,38 @@
     <title>Piper TTS</title>
     <style>
       body {
-        margin: 0;            /* Reset default margin */
+        margin: 0;
+      }
+      #controls {
+        padding: 8px;
+        background: #f5f5f5;
+        border-bottom: 1px solid #ddd;
+        display: flex;
+        gap: 8px;
+      }
+      #controls button {
+        padding: 6px 16px;
+        cursor: pointer;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+        background: #fff;
+        font-size: 14px;
+      }
+      #controls button:hover {
+        background: #e8e8e8;
       }
       iframe {
-        display: block;       /* iframes are inline by default */
-        border: none;         /* Reset default border */
-        height: 100vh;        /* Viewport-relative units */
+        display: block;
+        border: none;
+        height: calc(100vh - 41px);
         width: 100vw;
       }
     </style>
   </head>
   <body>
+    <div id="controls">
+      <button id="stop-btn">Stop</button>
+    </div>
     <iframe src="piper/index.html" allow="cross-origin-isolated"></iframe>
     <script src="message-dispatcher.js"></script>
     <script src="index.js"></script>
