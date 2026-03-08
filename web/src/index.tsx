@@ -12,6 +12,7 @@ import { immediate, makeWav } from "./utils"
 
 ReactDOM.createRoot(document.getElementById("app")!).render(<App />)
 
+const defaultExpandedLangs = ["en_US"]
 const query = new URLSearchParams(location.search)
 const synthesizers = new Map<string, ReturnType<typeof makeSynthesizer>>()
 let currentSpeech: ReturnType<typeof makeSpeech>|undefined
@@ -140,121 +141,41 @@ function App() {
       <div>
         <h2 className="text-muted">Installed</h2>
         {installed.length == 0 &&
-          <div className="text-muted">Installed voices will appear here</div>
+          <div className="text-muted small">Installed voices will appear here</div>
         }
-        {installed.length > 0 &&
-          <table className="table table-borderless table-hover table-sm">
-            <thead>
-              <tr>
-                <th>Voice Pack</th>
-                <th>Language</th>
-                <th>Status</th>
-                <th></th>
-                <th style={{width: "0%"}}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {installed.map(voice =>
-                <tr key={voice.key}>
-                  <td>
-                    <span className="me-1">{voice.name}</span>
-                    <span className="me-1">[{voice.quality}]</span>
-                    {voice.num_speakers <= 1 &&
-                      <span className="link" onClick={() => sampler.play(voice)}>sample</span>
-                    }
-                    {voice.num_speakers > 1 &&
-                      <span style={{cursor: "pointer"}}
-                        onClick={() => toggleExpanded(voice.key)}>({voice.num_speakers} voices) {state.isExpanded[voice.key] ? '▲' : '▼'}</span>
-                    }
-                    {state.isExpanded[voice.key] &&
-                      <ul>
-                        {Object.entries(voice.speaker_id_map).map(([speakerName, speakerId]) =>
-                          <li key={speakerId}>
-                            <span className="me-1">{speakerName}</span>
-                            <span className="link" onClick={() => sampler.play(voice, speakerId)}>sample</span>
-                          </li>
-                        )}
-                      </ul>
-                    }
-                  </td>
-                  <td className="align-top">{voice.language.name_native} ({voice.language.country_english})</td>
-                  <td className="align-top">
-                    {immediate(() => {
-                      if (voice.numActiveUsers) return <span style={{fontWeight: "bold"}}>(in use)</span>
-                      switch (voice.loadState) {
-                        case "not-loaded": return "(on disk)"
-                        case "loading": return <span style={{fontWeight: "bold", color: "red"}}>(loading)</span>
-                        case "loaded": return "(in memory)"
-                      }
-                    })}
-                  </td>
-                  <td className="align-top text-end">{(voice.modelFileSize /1e6).toFixed(1)}MB</td>
-                  <td className="align-top text-end ps-2">
-                    <button type="button" className="btn btn-danger btn-sm"
-                      onClick={() => onDelete(voice.key)}>Delete</button>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        }
+        {installed.map(voice =>
+          <div key={voice.key} className="voice-item d-flex align-items-center justify-content-between">
+            <div style={{minWidth: 0}}>
+              <span className="me-1">{voice.name}</span>
+              <span className="text-muted small">[{voice.quality}]</span>
+              <span className="text-muted small ms-1">{(voice.modelFileSize /1e6).toFixed(0)}MB</span>
+              {' '}
+              <span className="text-muted small">
+                {immediate(() => {
+                  if (voice.numActiveUsers) return <span style={{fontWeight: "bold"}}>(in use)</span>
+                  switch (voice.loadState) {
+                    case "loading": return <span style={{color: "red"}}>(loading)</span>
+                    case "loaded": return "(ready)"
+                    default: return ""
+                  }
+                })}
+              </span>
+            </div>
+            <button type="button" className="btn btn-danger btn-sm flex-shrink-0"
+              onClick={() => onDelete(voice.key)}>Delete</button>
+          </div>
+        )}
       </div>
 
       <div>
-        <h2 className="text-muted">Available to Install</h2>
-        {notInstalled.length > 0 &&
-          <table className="table table-borderless table-hover table-sm">
-            <thead>
-              <tr>
-                <th>Voice Pack</th>
-                <th>Language</th>
-                <th>Popularity</th>
-                <th></th>
-                <th style={{width: "0%"}}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {notInstalled.map(voice =>
-                <tr key={voice.key}>
-                  <td>
-                    <span className="me-1">{voice.name}</span>
-                    <span className="me-1">[{voice.quality}]</span>
-                    {voice.num_speakers <= 1 &&
-                      <span className="link" onClick={() => sampler.play(voice)}>sample</span>
-                    }
-                    {voice.num_speakers > 1 &&
-                      <span style={{cursor: "pointer"}}
-                        onClick={() => toggleExpanded(voice.key)}>({voice.num_speakers} voices) {state.isExpanded[voice.key] ? '▲' : '▼'}</span>
-                    }
-                    {state.isExpanded[voice.key] &&
-                      <ul>
-                        {voice.speakerList.map(({speakerName, speakerId}) =>
-                          <li key={speakerName}>
-                            <span className="me-1">{speakerName}</span>
-                            <span className="link" onClick={() => sampler.play(voice, speakerId)}>sample</span>
-                          </li>
-                        )}
-                      </ul>
-                    }
-                  </td>
-                  <td className="align-top">{voice.language.name_native} ({voice.language.country_english})</td>
-                  <td className="align-top">
-                    <div>{state.popularity[voice.key] ?? "\u00A0"}</div>
-                    {state.isExpanded[voice.key] &&
-                      voice.speakerList.map(({speakerName}) =>
-                        <div key={speakerName}>{state.popularity[voice.key + speakerName] ?? "\u00A0"}</div>
-                      )
-                    }
-                  </td>
-                  <td className="align-top text-end">{(voice.modelFileSize /1e6).toFixed(1)}MB</td>
-                  <td className="align-top text-end ps-2">
-                    <InstallButton voice={voice} onInstall={onInstall} />
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        }
+        <h2 className="text-muted">Available</h2>
+        <VoicesByLanguage
+          voices={notInstalled}
+          popularity={state.popularity}
+          isExpanded={state.isExpanded}
+          toggleExpanded={toggleExpanded}
+          onInstall={onInstall}
+        />
       </div>
 
       <div className="text-center text-muted small mb-2">
@@ -327,9 +248,13 @@ function App() {
     })
   }
 
-  function toggleExpanded(voiceKey: string) {
+  function toggleExpanded(key: string) {
     stateUpdater(draft => {
-      draft.isExpanded[voiceKey] = !draft.isExpanded[voiceKey]
+      const langCode = key.startsWith("lang:") ? key.slice(5) : undefined
+      const currentlyExpanded = key in draft.isExpanded
+        ? draft.isExpanded[key]
+        : (langCode ? defaultExpandedLangs.includes(langCode) : false)
+      draft.isExpanded[key] = !currentlyExpanded
     })
   }
 
@@ -617,6 +542,71 @@ function App() {
 
 
 
+function VoicesByLanguage({voices, popularity, isExpanded, toggleExpanded, onInstall}: {
+  voices: MyVoice[]
+  popularity: {[key: string]: number}
+  isExpanded: Record<string, boolean>
+  toggleExpanded(key: string): void
+  onInstall(voice: MyVoice, onProgress: (percent: number) => void): void
+}) {
+  const langGroups = React.useMemo(() => {
+    const groups = new Map<string, {label: string, voices: MyVoice[]}>()
+    for (const voice of voices) {
+      const langKey = voice.language.code
+      if (!groups.has(langKey)) {
+        groups.set(langKey, {
+          label: `${voice.language.name_native} (${voice.language.country_english})`,
+          voices: []
+        })
+      }
+      groups.get(langKey)!.voices.push(voice)
+    }
+    const sorted = Array.from(groups.entries()).sort((a, b) => a[1].label.localeCompare(b[1].label))
+    // Move pinned languages to top
+    const pinned = sorted.filter(([k]) => defaultExpandedLangs.includes(k))
+    const rest = sorted.filter(([k]) => !defaultExpandedLangs.includes(k))
+    return [...pinned, ...rest]
+  }, [voices])
+
+  const isLangExpanded = (langKey: string) => {
+    const key = "lang:" + langKey
+    if (key in isExpanded) return isExpanded[key]
+    return defaultExpandedLangs.includes(langKey)
+  }
+
+  return (
+    <div>
+      {langGroups.map(([langKey, group]) =>
+        <div key={langKey}>
+          <div className="lang-header" onClick={() => toggleExpanded("lang:" + langKey)}>
+            <span>{isLangExpanded(langKey) ? '▼' : '▶'}</span>
+            <span className="ms-1">{group.label}</span>
+            <span className="text-muted small ms-1">({group.voices.length})</span>
+          </div>
+          {isLangExpanded(langKey) &&
+            group.voices.map(voice =>
+              <div key={voice.key} className="voice-item d-flex align-items-center justify-content-between ps-3">
+                <div style={{minWidth: 0}}>
+                  <span className="me-1">{voice.name}</span>
+                  <span className="text-muted small">[{voice.quality}]</span>
+                  <span className="text-muted small ms-1">{(voice.modelFileSize /1e6).toFixed(0)}MB</span>
+                </div>
+                <div className="d-flex gap-1 flex-shrink-0">
+                  <button type="button" className="btn btn-outline-success btn-sm"
+                    onClick={() => sampler.play(voice)}
+                    title="Play sample">&#x1F50A;</button>
+                  <InstallButton voice={voice} onInstall={onInstall} />
+                </div>
+              </div>
+            )
+          }
+        </div>
+      )}
+    </div>
+  )
+}
+
+
 function InstallButton({voice, onInstall}: {
   voice: MyVoice
   onInstall(voice: MyVoice, onProgress: (percent: number) => void): void
@@ -636,7 +626,7 @@ function InstallButton({voice, onInstall}: {
   })
 
   return (
-    <button type="button" className="btn btn-success btn-sm"
+    <button type="button" className="btn btn-success btn-sm flex-shrink-0"
       disabled={voice.installState != "not-installed"}
       onClick={() => onInstall(voice, setPercent)}>{text}</button>
   )
