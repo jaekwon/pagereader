@@ -24,7 +24,7 @@ const myCache: Record<string, string[]> = {
     '/piper_phonemize.data?v=1',
   ],
   'ort-1.17.3': [
-    'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort-wasm-simd-threaded.wasm',
+    '/ort-wasm-simd-threaded.wasm',
   ]
 }
 

@@ -49,7 +49,7 @@ const extDispatcher = makeDispatcher("piper-host", {
         chrome.tabs.update(tab.id, {active: true})
       ])
     }
-    return true
+    return !!piperService
   },
   speak(args) {
     if (!piperService) throw new Error("No service")

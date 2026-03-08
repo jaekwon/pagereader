@@ -3,8 +3,8 @@ import { ModelConfig, PcmData } from "./types"
 import config from "./config"
 import { makeDispatcher } from "@lsdsoftware/message-dispatcher"
 
-ort.env.wasm.numThreads = navigator.hardwareConcurrency
-ort.env.wasm.wasmPaths = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/"
+ort.env.wasm.numThreads = 1
+ort.env.wasm.wasmPaths = "./"
 
 
 class TransferableResult {

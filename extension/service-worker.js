@@ -11,11 +11,14 @@ const piperHost = {
     }
   },
   async ready({requestFocus}) {
+    let serviceReady = false
     try {
-      if (!await this.sendRequest("areYouThere", {requestFocus})) throw "Absent"
+      serviceReady = await this.sendRequest("areYouThere", {requestFocus})
     }
     catch (err) {
       await chrome.tabs.create({url: "index.html?showTest=1", pinned: true, active: requestFocus})
+    }
+    if (!serviceReady) {
       await new Promise(f => this.serviceReadyTopic.subscribeOnce(f))
     }
   },
@@ -67,9 +70,37 @@ chrome.action.onClicked.addListener(() => {
 })
 
 chrome.runtime.onInstalled.addListener(details => {
+  chrome.contextMenus.create({
+    id: "read-from-here",
+    title: "Read from here",
+    contexts: ["selection", "page"]
+  })
   if (details.reason == "install") {
     piperHost.ready({requestFocus: true})
       .catch(console.error)
+  }
+})
+
+
+//read from selection
+
+async function readFromTab(tabId) {
+  console.log("readFromTab", tabId)
+  await piperHost.ready({requestFocus: false})
+  const results = await chrome.scripting.executeScript({
+    target: {tabId},
+    files: ["content-script.js"]
+  })
+  const text = results[0]?.result
+  console.log("extracted text length:", text?.length)
+  if (text) {
+    await piperHost.sendRequest("speak", {utterance: text})
+  }
+}
+
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === "read-from-here") {
+    readFromTab(tab.id).catch(err => console.error("readFromTab error:", JSON.stringify(err), err))
   }
 })
 

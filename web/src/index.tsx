@@ -372,6 +372,9 @@ function App() {
     {utterance, voiceName, pitch, rate, volume, externalPlayback}: Record<string, unknown>,
     sender: {send(message: unknown): void}
   ) {
+    if (!voiceName && advertised?.length) {
+      voiceName = advertised[0].voiceName
+    }
     if (!(
       typeof utterance == "string" &&
       typeof voiceName == "string" &&
