@@ -1,6 +1,29 @@
 
+//offscreen document lifecycle
+
+let offscreenPromise = null
+
+async function ensureOffscreen() {
+  if (!offscreenPromise) {
+    offscreenPromise = (async () => {
+      if (!(await chrome.offscreen.hasDocument())) {
+        await chrome.offscreen.createDocument({
+          url: "offscreen.html",
+          reasons: ["AUDIO_PLAYBACK", "WORKERS"],
+          justification: "TTS engine with WASM inference and audio playback"
+        })
+      }
+    })()
+  }
+  return offscreenPromise
+}
+
+
+//piper host communication
+
 const piperHost = {
   async ready() {
+    await ensureOffscreen()
     for (let i = 0; i < 120; i++) {
       try {
         if (await this.sendRequest("areYouThere", {})) return
@@ -10,6 +33,7 @@ const piperHost = {
     throw new Error("Piper service not ready after 120s")
   },
   async sendRequest(method, args) {
+    await ensureOffscreen()
     const {error, result} = await chrome.runtime.sendMessage({
       to: "piper-host",
       type: "request",
@@ -23,35 +47,54 @@ const piperHost = {
 
 
 
-//process messages from piper-host
+//process messages from piper-host (offscreen document)
 
 importScripts("message-dispatcher.js")
 
+let isPlaying = false
+
 const extDispatcher = makeDispatcher("service-worker", {
+  advertiseVoices({voices}) {
+    chrome.ttsEngine.updateVoices(voices)
+  },
   piperServiceReady() {},
   onStart({speechId}) {
+    isPlaying = true
+    broadcastToPopup("onStart")
     if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, {type: "start"})
   },
   onSentence({speechId, startIndex, endIndex}) {
     if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, {type: "sentence", charIndex: startIndex, length: endIndex-startIndex})
   },
   onEnd({speechId}) {
+    isPlaying = false
+    broadcastToPopup("onEnd")
     if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, {type: "end"})
   },
   onError({speechId, error}) {
+    isPlaying = false
+    broadcastToPopup("onError")
     if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, {type: "error", errorMessage: error.message})
+  },
+  getPlaybackState() {
+    return {isPlaying}
   }
 })
 
 chrome.runtime.onMessage.addListener(extDispatcher.dispatch)
 
+function broadcastToPopup(method, args) {
+  chrome.runtime.sendMessage({
+    to: "popup",
+    type: "notification",
+    method,
+    args
+  }).catch(() => {})  //popup may not be open
+}
 
 
-//extension button action - open side panel
 
-chrome.action.onClicked.addListener(async (tab) => {
-  await chrome.sidePanel.open({tabId: tab.id})
-})
+//context menus
 
 chrome.runtime.onInstalled.addListener(details => {
   chrome.contextMenus.create({
@@ -86,7 +129,6 @@ async function readFromTab(tabId) {
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === "read-from-here") {
     try {
-      await chrome.sidePanel.open({tabId: tab.id})
       await readFromTab(tab.id)
     } catch (err) {
       console.error("readFromTab error:", JSON.stringify(err), err)

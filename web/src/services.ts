@@ -78,7 +78,10 @@ export async function deleteVoice(voiceKey: string) {
 }
 
 
+export const isUiOnly = new URLSearchParams(location.search).get("uionly") === "true"
+
 export function advertiseVoices(voices: readonly AdvertisedVoice[]) {
+  if (isUiOnly) return
   parent?.postMessage(<Message>{
     type: "notification",
     to: "piper-host",

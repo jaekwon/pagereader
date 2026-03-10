@@ -3,7 +3,7 @@ import * as ReactDOM from "react-dom/client"
 import { useImmer } from "use-immer"
 import { playAudio } from "./audio"
 import config from "./config"
-import { advertiseVoices, deleteVoice, getPopularity, getVoiceList, installVoice, makeAdvertisedVoiceList, messageDispatcher, parseAdvertisedVoiceName, sampler, updateStats } from "./services"
+import { advertiseVoices, deleteVoice, getPopularity, getVoiceList, installVoice, isUiOnly, makeAdvertisedVoiceList, messageDispatcher, parseAdvertisedVoiceName, sampler, updateStats } from "./services"
 import { makeSpeech } from "./speech"
 import * as storage from "./storage"
 import { makeSynthesizer } from "./synthesizer"
@@ -91,8 +91,9 @@ function App() {
     advertised
   ])
 
-  //handle requests
+  //handle requests (not in uionly mode - offscreen document handles TTS)
   React.useEffect(() => {
+    if (isUiOnly) return
     messageDispatcher.updateHandlers({
       speak: onSpeak,
       synthesize: onSynthesize,
