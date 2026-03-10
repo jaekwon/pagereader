@@ -245,7 +245,8 @@ function App() {
                   PageReader by Jae Kwon<br/>
                   TTS engine: <a target="_blank" href="https://github.com/rhasspy/piper">Piper</a> by rhasspy / Michael Hansen<br/>
                   Voice models: trained on open datasets (CMU Arctic, LibriTTS, VCTK, and others)<br/>
-                  Browser integration: originally by <a target="_blank" href="https://lsdsoftware.com">Hai Phan / LSD Software</a> (MIT license)
+                  Browser integration: originally by <a target="_blank" href="https://lsdsoftware.com">Hai Phan / LSD Software</a><br/>
+                  License: <a target="_blank" href="https://github.com/jaekwon/pagereader/blob/main/LICENSE.md">GNO Network GPL v6</a>
                 </p>
               </div>
             </div>

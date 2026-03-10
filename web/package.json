@@ -10,7 +10,7 @@
     "deploy-prod": "npm run build-release && npm run prod-sync && npm run prod-cp"
   },
   "author": "Jae Kwon <jae+pagereader@tendermint.com>",
-  "license": "MIT",
+  "license": "GNO Network GPL v6",
   "devDependencies": {
     "@types/chrome": "^0.0.260",
     "@types/react": "^18.2.56",
