@@ -241,6 +241,7 @@ function App() {
                 </p>
                 <p className="text-muted small" style={{borderTop: "1px solid #eee", paddingTop: "8px", marginTop: "12px"}}>
                   <strong>Credits:</strong><br/>
+                  PageReader by Jae Kwon<br/>
                   TTS engine: <a target="_blank" href="https://github.com/rhasspy/piper">Piper</a> by rhasspy / Michael Hansen<br/>
                   Voice models: trained on open datasets (CMU Arctic, LibriTTS, VCTK, and others)<br/>
                   Browser integration: originally by <a target="_blank" href="https://lsdsoftware.com">Hai Phan / LSD Software</a> (MIT license)

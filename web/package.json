@@ -9,7 +9,7 @@
     "prod-cp": "aws s3 cp --metadata-directive REPLACE --cache-control max-age=86400,public --content-type application/protobuf build/release/piper_phonemize.data s3://lsdsoftware-websites/piper.ttstool.com/",
     "deploy-prod": "npm run build-release && npm run prod-sync && npm run prod-cp"
   },
-  "author": "Hai Phan <hai.phan@gmail.com>",
+  "author": "Jae Kwon <jae+pagereader@tendermint.com>",
   "license": "MIT",
   "devDependencies": {
     "@types/chrome": "^0.0.260",

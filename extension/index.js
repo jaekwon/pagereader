@@ -30,8 +30,11 @@ const domDispatcher = makeDispatcher("piper-host", {
   }
 })
 
+const expectedOrigin = location.origin
+
 window.addEventListener("message", event => {
-  const send = message => event.source.postMessage(message, {targetOrigin: event.origin})
+  if (event.origin !== expectedOrigin) return
+  const send = message => event.source.postMessage(message, {targetOrigin: expectedOrigin})
   const sender = {
     sendRequest(method, args) {
       const id = String(Math.random())
@@ -70,8 +73,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (res.error instanceof Error || res.error instanceof DOMException) {
       res.error = {
         name: res.error.name,
-        message: res.error.message,
-        stack: res.error.stack
+        message: res.error.message
       }
     }
     sendResponse(res)
