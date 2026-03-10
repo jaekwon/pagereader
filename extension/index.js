@@ -1,5 +1,6 @@
 
 let piperService
+let piperVoiceCount = 0
 let speechId
 
 
@@ -9,18 +10,22 @@ const domDispatcher = makeDispatcher("piper-host", {
   advertiseVoices({voices}, sender) {
     chrome.ttsEngine.updateVoices(voices)
     piperService = sender
+    piperVoiceCount = voices.length
     notifyServiceWorker("piperServiceReady")
   },
   onStart(args) {
+    showStopButton(true)
     notifyServiceWorker("onStart", {...args, speechId})
   },
   onSentence(args) {
     notifyServiceWorker("onSentence", {...args, speechId})
   },
   onEnd(args) {
+    showStopButton(false)
     notifyServiceWorker("onEnd", {...args, speechId})
   },
   onError(args) {
+    showStopButton(false)
     notifyServiceWorker("onError", {...args, speechId})
   }
 })
@@ -42,7 +47,7 @@ window.addEventListener("message", event => {
 
 const extDispatcher = makeDispatcher("piper-host", {
   async areYouThere() {
-    return !!piperService
+    return !!piperService && piperVoiceCount > 0
   },
   speak(args) {
     if (!piperService) throw new Error("No service")
@@ -75,10 +80,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 //stop button
 
-document.getElementById("stop-btn").addEventListener("click", () => {
+const stopBtn = document.getElementById("stop-btn")
+stopBtn.addEventListener("click", () => {
   if (piperService) {
     piperService.sendRequest("stop").catch(console.error)
   }
+})
+
+function showStopButton(show) {
+  stopBtn.style.display = show ? "inline-block" : "none"
+}
+
+//help button
+
+document.getElementById("help-btn").addEventListener("click", () => {
+  document.getElementById("help-modal").style.display = "block"
+})
+document.getElementById("help-close-btn").addEventListener("click", () => {
+  document.getElementById("help-modal").style.display = "none"
+})
+document.getElementById("help-modal").addEventListener("click", (e) => {
+  if (e.target === e.currentTarget) {
+    e.currentTarget.style.display = "none"
+  }
+})
+
+//close button
+
+document.getElementById("close-btn").addEventListener("click", () => {
+  window.close()
 })
 
 function notifyServiceWorker(method, args) {

@@ -1,24 +1,13 @@
 
 const piperHost = {
-  serviceReadyTopic: {
-    callbacks: [],
-    publish() {
-      for (const callback of this.callbacks) callback()
-      this.callbacks = []
-    },
-    subscribeOnce(callback) {
-      this.callbacks.push(callback)
-    }
-  },
   async ready() {
-    let serviceReady = false
-    try {
-      serviceReady = await this.sendRequest("areYouThere", {})
+    for (let i = 0; i < 120; i++) {
+      try {
+        if (await this.sendRequest("areYouThere", {})) return
+      } catch (err) {}
+      await new Promise(r => setTimeout(r, 1000))
     }
-    catch (err) {}
-    if (!serviceReady) {
-      await new Promise(f => this.serviceReadyTopic.subscribeOnce(f))
-    }
+    throw new Error("Piper service not ready after 120s")
   },
   async sendRequest(method, args) {
     const {error, result} = await chrome.runtime.sendMessage({
@@ -39,20 +28,18 @@ const piperHost = {
 importScripts("message-dispatcher.js")
 
 const extDispatcher = makeDispatcher("service-worker", {
-  piperServiceReady() {
-    piperHost.serviceReadyTopic.publish()
-  },
+  piperServiceReady() {},
   onStart({speechId}) {
-    chrome.ttsEngine.sendTtsEvent(speechId, {type: "start"})
+    if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, {type: "start"})
   },
   onSentence({speechId, startIndex, endIndex}) {
-    chrome.ttsEngine.sendTtsEvent(speechId, {type: "sentence", charIndex: startIndex, length: endIndex-startIndex})
+    if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, {type: "sentence", charIndex: startIndex, length: endIndex-startIndex})
   },
   onEnd({speechId}) {
-    chrome.ttsEngine.sendTtsEvent(speechId, {type: "end"})
+    if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, {type: "end"})
   },
   onError({speechId, error}) {
-    chrome.ttsEngine.sendTtsEvent(speechId, {type: "error", errorMessage: error.message})
+    if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, {type: "error", errorMessage: error.message})
   }
 })
 

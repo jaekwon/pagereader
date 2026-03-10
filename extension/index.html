@@ -26,6 +26,54 @@
       #controls button:hover {
         background: #e8e8e8;
       }
+      #stop-btn {
+        display: none;
+      }
+      #help-modal {
+        display: none;
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(0,0,0,0.5);
+        z-index: 1000;
+      }
+      #help-modal .help-content {
+        background: #fff;
+        margin: 8px;
+        padding: 16px;
+        border-radius: 8px;
+        max-height: calc(100vh - 16px);
+        overflow-y: auto;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      #help-modal h3 {
+        margin: 0 0 12px 0;
+        font-size: 16px;
+      }
+      #help-modal h4 {
+        margin: 12px 0 4px 0;
+        font-size: 14px;
+      }
+      #help-modal p, #help-modal ul {
+        margin: 4px 0;
+      }
+      #help-modal ul {
+        padding-left: 20px;
+      }
+      #help-modal .close-help {
+        float: right;
+        border: none;
+        background: none;
+        font-size: 20px;
+        cursor: pointer;
+      }
+      #help-modal .credits {
+        margin-top: 16px;
+        padding-top: 12px;
+        border-top: 1px solid #eee;
+        color: #666;
+        font-size: 12px;
+      }
       iframe {
         display: block;
         border: none;
@@ -37,6 +85,37 @@
   <body>
     <div id="controls">
       <button id="stop-btn">Stop</button>
+      <div style="flex: 1"></div>
+      <button id="help-btn" title="Help">?</button>
+      <button id="close-btn" title="Close panel">&times;</button>
+    </div>
+    <div id="help-modal">
+      <div class="help-content">
+        <button class="close-help" id="help-close-btn">&times;</button>
+        <h3>ReadNow Help</h3>
+        <h4>Reading a page</h4>
+        <ul>
+          <li>Select text on a page, then right-click and choose <b>"Read from here"</b> to read from that point to the end of the page.</li>
+          <li>Right-click without a selection to read the entire page.</li>
+          <li>Click <b>Stop</b> to stop reading.</li>
+        </ul>
+        <h4>Voices</h4>
+        <ul>
+          <li>A default English voice (Joe) is installed automatically on first use.</li>
+          <li>Browse and install additional voices from the <b>Available</b> section below.</li>
+          <li>Click the speaker icon to preview a voice before installing.</li>
+        </ul>
+        <h4>TTS Engine</h4>
+        <p>ReadNow also registers as a browser TTS engine. Any app or extension that uses the browser's speech synthesis can use ReadNow voices.</p>
+        <div class="credits">
+          <h4>Credits</h4>
+          <ul>
+            <li><b>Piper TTS</b> &mdash; neural text-to-speech engine by <a href="https://github.com/rhasspy/piper" target="_blank">rhasspy / Michael Hansen</a></li>
+            <li><b>Voice models</b> &mdash; trained on open datasets including CMU Arctic, LibriTTS, VCTK, and others</li>
+            <li><b>Browser integration</b> &mdash; originally by <a href="https://lsdsoftware.com" target="_blank">Hai Phan / LSD Software</a> (MIT license)</li>
+          </ul>
+        </div>
+      </div>
     </div>
     <iframe src="piper/index.html" allow="cross-origin-isolated"></iframe>
     <script src="message-dispatcher.js"></script>

@@ -25,6 +25,7 @@ function App() {
     activityLog: "",
     isExpanded: {} as Record<string, boolean>,
     showInfoBox: false,
+    autoInstallPercent: null as number|null,
     test: {
       current: null as null|{type: "speaking"}|{type: "synthesizing", percent: number},
       downloadUrl: null as string|null
@@ -41,9 +42,40 @@ function App() {
   //startup
   React.useEffect(() => {
     getVoiceList()
-      .then(voiceList => stateUpdater(draft => {
-        draft.voiceList = voiceList
-      }))
+      .then(async voiceList => {
+        stateUpdater(draft => {
+          draft.voiceList = voiceList
+        })
+        // Auto-install default voice if none installed
+        const hasInstalled = voiceList.some(v => v.installState == "installed")
+        if (!hasInstalled) {
+          const defaultVoice = voiceList.find(v => v.key === "en_US-joe-medium")
+          if (defaultVoice) {
+            console.log("Auto-installing default voice:", defaultVoice.key)
+            // Delete any corrupted files from previous attempts
+            try { await deleteVoice(defaultVoice.key) } catch (e) {}
+            stateUpdater(draft => {
+              draft.voiceList!.find(x => x.key == defaultVoice.key)!.installState = "installing"
+            })
+            try {
+              await installVoice(defaultVoice, (percent) => {
+                stateUpdater(draft => {
+                  draft.autoInstallPercent = percent
+                })
+              })
+              stateUpdater(draft => {
+                draft.voiceList!.find(x => x.key == defaultVoice.key)!.installState = "installed"
+                draft.autoInstallPercent = null
+              })
+            } catch (err) {
+              console.error("Auto-install failed:", err)
+              stateUpdater(draft => {
+                draft.voiceList!.find(x => x.key == defaultVoice.key)!.installState = "not-installed"
+              })
+            }
+          }
+        }
+      })
       .catch(reportError)
     getPopularity()
       .then(popularity => stateUpdater(draft => {
@@ -140,8 +172,11 @@ function App() {
 
       <div>
         <h2 className="text-muted">Installed</h2>
-        {installed.length == 0 &&
+        {installed.length == 0 && state.autoInstallPercent == null &&
           <div className="text-muted small">Installed voices will appear here</div>
+        }
+        {state.autoInstallPercent != null &&
+          <div className="text-muted small">Installing default voice... {Math.round(state.autoInstallPercent)}%</div>
         }
         {installed.map(voice =>
           <div key={voice.key} className="voice-item d-flex align-items-center justify-content-between">
@@ -175,20 +210,12 @@ function App() {
           isExpanded={state.isExpanded}
           toggleExpanded={toggleExpanded}
           onInstall={onInstall}
+          autoInstallPercent={state.autoInstallPercent}
         />
       </div>
 
       <div className="text-center text-muted small mb-2">
-        <span><a target="_blank" href="https://github.com/ken107/piper-browser-extension">
-          <svg version="1.0" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 240 240" preserveAspectRatio="xMidYMid meet">
-            <g transform="translate(0, 240) scale(0.1, -0.1)" fill="#666666" stroke="none">
-              <path d="M970 2301 c-305 -68 -555 -237 -727 -493 -301 -451 -241 -1056 143 -1442 115 -116 290 -228 422 -271 49 -16 55 -16 77 -1 24 16 25 20 25 135 l0 118 -88 -5 c-103 -5 -183 13 -231 54 -17 14 -50 62 -73 106 -38 74 -66 108 -144 177 -26 23 -27 24 -9 37 43 32 130 1 185 -65 96 -117 133 -148 188 -160 49 -10 94 -6 162 14 9 3 21 24 27 48 6 23 22 58 35 77 l24 35 -81 16 c-170 35 -275 96 -344 200 -64 96 -85 179 -86 334 0 146 16 206 79 288 28 36 31 47 23 68 -15 36 -11 188 5 234 13 34 20 40 47 43 45 5 129 -24 214 -72 l73 -42 64 15 c91 21 364 20 446 0 l62 -16 58 35 c77 46 175 82 224 82 39 0 39 -1 55 -52 17 -59 20 -166 5 -217 -8 -30 -6 -39 16 -68 109 -144 121 -383 29 -579 -62 -129 -193 -219 -369 -252 l-84 -16 31 -55 32 -56 3 -223 4 -223 25 -16 c23 -15 28 -15 76 2 80 27 217 101 292 158 446 334 590 933 343 1431 -145 293 -419 518 -733 602 -137 36 -395 44 -525 15z" />
-            </g>
-          </svg>
-        </a> &mdash; </span>
-        <span><a target="_blank" href="https://readaloud.app/tos.html" className="muted-link">Terms of Service</a> &mdash; </span>
-        <span><a target="_blank" href="https://readaloud.app/privacy.html" className="muted-link">Privacy Policy</a> &mdash; </span>
-        <span>&copy; <a target="_blank" href="https://lsdsoftware.com" className="muted-link">LSD Software</a></span>
+        Powered by <a target="_blank" href="https://github.com/rhasspy/piper" className="muted-link">Piper TTS</a>
       </div>
 
       {state.showInfoBox &&
@@ -204,22 +231,19 @@ function App() {
               <div className="modal-body">
                 <p>
                   Piper is a collection of high-quality, open-source text-to-speech voices developed by
-                  the <a target="_blank" href="https://github.com/rhasspy/piper">Piper Project</a>,
+                  the <a target="_blank" href="https://github.com/rhasspy/piper">Piper Project</a> (Michael Hansen),
                   powered by machine learning technology.
-                  These voices are synthesized in-browser, requiring no cloud subscriptions, and are entirely
-                  free to use.
-                  You can use them to read aloud web pages and documents with
-                  the <a target="_blank" href="https://readaloud.app">Read Aloud</a> extension,
-                  or make them generally available to all browser apps through
-                  the <a target="_blank" href="https://ttstool.com/redirect.html?target=piper-tts-extension">Piper TTS</a> extension.
+                  These voices are synthesized entirely in-browser, requiring no cloud services.
                 </p>
                 <p>
-                  Each of the voice packs is a machine learning model capable of synthesizing one or more
-                  distinct voices.  Each pack must be separately installed.
-                  Due to the substantial size of these voice packs, it is advisable to install only those
-                  that you intend to use.
-                  To assist in your selection, you can refer to the "Popularity" ranking, which indicates the
-                  preferred choices among users.
+                  Each voice pack is a neural network model that must be separately installed.
+                  Install only the voices you need, as they can be large.
+                </p>
+                <p className="text-muted small" style={{borderTop: "1px solid #eee", paddingTop: "8px", marginTop: "12px"}}>
+                  <strong>Credits:</strong><br/>
+                  TTS engine: <a target="_blank" href="https://github.com/rhasspy/piper">Piper</a> by rhasspy / Michael Hansen<br/>
+                  Voice models: trained on open datasets (CMU Arctic, LibriTTS, VCTK, and others)<br/>
+                  Browser integration: originally by <a target="_blank" href="https://lsdsoftware.com">Hai Phan / LSD Software</a> (MIT license)
                 </p>
               </div>
             </div>
@@ -300,9 +324,9 @@ function App() {
     if (!voiceName && advertised?.length) {
       voiceName = advertised[0].voiceName
     }
+    if (typeof utterance != "string") throw new Error("Missing utterance")
+    if (typeof voiceName != "string") throw new Error("No voice available. Please wait for voice to install.")
     if (!(
-      typeof utterance == "string" &&
-      typeof voiceName == "string" &&
       (typeof pitch == "number" || typeof pitch == "undefined") &&
       (typeof rate == "number" || typeof rate == "undefined") &&
       (typeof volume == "number" || typeof volume == "undefined") &&
@@ -542,12 +566,13 @@ function App() {
 
 
 
-function VoicesByLanguage({voices, popularity, isExpanded, toggleExpanded, onInstall}: {
+function VoicesByLanguage({voices, popularity, isExpanded, toggleExpanded, onInstall, autoInstallPercent}: {
   voices: MyVoice[]
   popularity: {[key: string]: number}
   isExpanded: Record<string, boolean>
   toggleExpanded(key: string): void
   onInstall(voice: MyVoice, onProgress: (percent: number) => void): void
+  autoInstallPercent?: number|null
 }) {
   const langGroups = React.useMemo(() => {
     const groups = new Map<string, {label: string, voices: MyVoice[]}>()
@@ -595,7 +620,8 @@ function VoicesByLanguage({voices, popularity, isExpanded, toggleExpanded, onIns
                   <button type="button" className="btn btn-outline-success btn-sm"
                     onClick={() => sampler.play(voice)}
                     title="Play sample">&#x1F50A;</button>
-                  <InstallButton voice={voice} onInstall={onInstall} />
+                  <InstallButton voice={voice} onInstall={onInstall}
+                    externalPercent={voice.key === "en_US-joe-medium" ? autoInstallPercent : undefined} />
                 </div>
               </div>
             )
@@ -607,9 +633,10 @@ function VoicesByLanguage({voices, popularity, isExpanded, toggleExpanded, onIns
 }
 
 
-function InstallButton({voice, onInstall}: {
+function InstallButton({voice, onInstall, externalPercent}: {
   voice: MyVoice
   onInstall(voice: MyVoice, onProgress: (percent: number) => void): void
+  externalPercent?: number|null
 }) {
   const [percent, setPercent] = React.useState<number>(0)
 
@@ -617,10 +644,12 @@ function InstallButton({voice, onInstall}: {
     if (voice.installState == "not-installed") setPercent(0)
   }, [voice.installState])
 
+  const displayPercent = externalPercent != null ? externalPercent : percent
+
   const text = immediate(() => {
     switch (voice.installState) {
       case "not-installed": return "Install"
-      case "installing": return Math.round(percent) + "%"
+      case "installing": return Math.round(displayPercent) + "%"
       case "installed": return "100%"
     }
   })
