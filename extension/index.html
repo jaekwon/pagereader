@@ -3,7 +3,7 @@
   <head>
     <meta http-equiv="content-type" content="text/html; charset=utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Piper TTS</title>
+    <title>PageReader</title>
     <style>
       body {
         margin: 0;
@@ -26,8 +26,10 @@
       #controls button:hover {
         background: #e8e8e8;
       }
-      #stop-btn {
-        display: none;
+      #controls button:disabled {
+        cursor: default;
+        opacity: 0.4;
+        background: #fff;
       }
       #help-modal {
         display: none;
@@ -84,15 +86,15 @@
   </head>
   <body>
     <div id="controls">
-      <button id="stop-btn">Stop</button>
+      <button id="stop-btn" disabled>Stop</button>
+      <button id="help-btn">Help</button>
       <div style="flex: 1"></div>
-      <button id="help-btn" title="Help">?</button>
       <button id="close-btn" title="Close panel">&times;</button>
     </div>
     <div id="help-modal">
       <div class="help-content">
         <button class="close-help" id="help-close-btn">&times;</button>
-        <h3>ReadNow Help</h3>
+        <h3>PageReader Help</h3>
         <h4>Reading a page</h4>
         <ul>
           <li>Select text on a page, then right-click and choose <b>"Read from here"</b> to read from that point to the end of the page.</li>
@@ -106,7 +108,7 @@
           <li>Click the speaker icon to preview a voice before installing.</li>
         </ul>
         <h4>TTS Engine</h4>
-        <p>ReadNow also registers as a browser TTS engine. Any app or extension that uses the browser's speech synthesis can use ReadNow voices.</p>
+        <p>PageReader also registers as a browser TTS engine. Any app or extension that uses the browser's speech synthesis can use PageReader voices.</p>
         <div class="credits">
           <h4>Credits</h4>
           <ul>

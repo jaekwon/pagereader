@@ -83,12 +83,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 const stopBtn = document.getElementById("stop-btn")
 stopBtn.addEventListener("click", () => {
   if (piperService) {
+    stopBtn.disabled = true
     piperService.sendRequest("stop").catch(console.error)
   }
 })
 
 function showStopButton(show) {
-  stopBtn.style.display = show ? "inline-block" : "none"
+  stopBtn.disabled = !show
 }
 
 //help button

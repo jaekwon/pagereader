@@ -1,7 +1,7 @@
 {
-  "name": "piper-browser-extension",
+  "name": "pagereader",
   "version": "1.0.0",
-  "description": "Provides Piper neural text-to-speech voices as a browser extension",
+  "description": "Read web pages aloud with high quality neural text-to-speech, synthesized locally in your browser",
   "scripts": {
     "build-debug": "webpack --mode=development",
     "build-release": "webpack --mode=production",
