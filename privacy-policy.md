@@ -1,6 +1,6 @@
 # PageReader Privacy Policy
 
-**Last updated:** March 9, 2026
+**Last updated:** November 29, 2026
 
 ## Overview
 
@@ -20,13 +20,13 @@ Specifically:
 
 PageReader requests the following browser permissions:
 
-- **Host permissions (`<all_urls>`)** — Required to extract text from web pages when you use the "Read from here" feature. PageReader only reads page content when you explicitly request it via the right-click context menu.
-- **Scripting** — Used to inject a content script that extracts text from the current page. This only runs when you trigger the "Read from here" action.
+- **Active tab** — Lets PageReader read the page you are on when you ask it to with the "Read from here" action in the right-click menu. It has no access to any page otherwise.
+- **Scripting** — Used to run, in the page you asked it to read, the scripts that take its text, mark the tab and highlight the sentence being read. This only happens when you trigger the "Read from here" action.
 - **Offscreen** — Used to run the TTS engine persistently in the background so audio playback continues while you browse.
 
 ## Network Requests
 
-PageReader makes network requests only to download voice model files from Hugging Face (`huggingface.co/rhasspy/piper-voices`). These downloads occur when you install a new voice. No user data is included in these requests.
+PageReader makes network requests only to download voice model files from Hugging Face: `huggingface.co/gradium/phonon-31m-en` and `huggingface.co/gradium/phonon-voices` for the Phonon voices, `huggingface.co/rhasspy/piper-voices` for the Piper voices. These downloads occur the first time a Phonon voice speaks and when you install a Piper voice. No user data is included in these requests.
 
 ## Local Storage
 

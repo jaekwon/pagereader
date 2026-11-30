@@ -3,7 +3,6 @@ const PIPER_VER = "1.0.0"
 
 export default {
   piperVer: PIPER_VER,
-  serviceUrl: "https://service.lsdsoftware.com",
   repoUrl: `https://huggingface.co/rhasspy/piper-voices/resolve/v${PIPER_VER}/`,
 
   voiceList: {
@@ -15,10 +14,9 @@ export default {
     "vi_VN-25hours_single-low",
   ]),
 
-  stats: {
-    file: "stats.json",
-    maxAge: 3600*1000
-  },
+  //Russian, Luxembourgish and Arabic voices need a phonemizer that only exists
+  //as an online service; their text would have to leave the device, so they are left out
+  unsupportedLanguages: /^(ru|lb|ar)\b/,
 
   //from: piper/src/cpp/piper.hpp
   defaults: {

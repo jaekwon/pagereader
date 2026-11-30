@@ -36,28 +36,15 @@ const getLocalPhonemizer = lazy(async () => {
   }
 })
 
+//The text is turned into phonemes here, in the browser, and nowhere else: the
+//text being read is never sent anywhere. The few voices this cannot serve
+//(config.unsupportedLanguages, and those trained on plain text) are not offered.
 async function batchPhonemize(texts: string[], lang: string, phonemeType: "text"|"espeak") {
-  try {
-    if (phonemeType == "espeak" && !/^(ru|lb|ar)\b/.test(lang)) {
-      const {phonemize} = await getLocalPhonemizer()
-      return phonemize(texts, lang)
-    }
+  if (phonemeType != "espeak" || config.unsupportedLanguages.test(lang)) {
+    throw new Error("This voice cannot be used: it needs an online service, and PageReader keeps the text on your device")
   }
-  catch (err) {
-    console.error("Failed to use local phonemizer, falling back to server", err)
-  }
-  const res = await fetch(config.serviceUrl + "/piper?capabilities=batchPhonemize-1.0", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({
-      method: "batchPhonemize",
-      type: phonemeType,
-      texts,
-      lang
-    })
-  })
-  if (!res.ok) throw new Error("Server return " + res.status)
-  return await res.json() as Array<{text: string, phonemes: string[][]}>
+  const {phonemize} = await getLocalPhonemizer()
+  return phonemize(texts, lang)
 }
 
 

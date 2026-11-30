@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Shadow</title></head>
+<body>
+<h1>Components</h1>
+<p>Light paragraph before the component, long enough to count as real page content for the reader.</p>
+<my-card><span slot="title">Slotted title text</span><p>Slotted body paragraph in the light tree.</p></my-card>
+<p>Light paragraph after the component.</p>
+<script>
+customElements.define("my-card", class extends HTMLElement {
+  constructor() {
+    super()
+    const root = this.attachShadow({mode: "open"})
+    root.innerHTML = '<style>.hid{display:none}</style><h2><slot name="title"></slot></h2><p>Shadow paragraph inside the component.</p><p class="hid">Hidden shadow text that must not be read.</p><div><slot></slot></div>'
+  }
+})
+</script>
+</body></html>

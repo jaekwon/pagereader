@@ -3,7 +3,7 @@ import * as ReactDOM from "react-dom/client"
 import { useImmer } from "use-immer"
 import { playAudio } from "./audio"
 import config from "./config"
-import { advertiseVoices, deleteVoice, getPopularity, getVoiceList, installVoice, isUiOnly, makeAdvertisedVoiceList, messageDispatcher, parseAdvertisedVoiceName, sampler, updateStats } from "./services"
+import { advertiseVoices, deleteVoice, getVoiceList, installVoice, isUiOnly, makeAdvertisedVoiceList, messageDispatcher, parseAdvertisedVoiceName, sampler } from "./services"
 import { makeSpeech } from "./speech"
 import * as storage from "./storage"
 import { makeSynthesizer } from "./synthesizer"
@@ -21,10 +21,10 @@ let currentSpeech: ReturnType<typeof makeSpeech>|undefined
 function App() {
   const [state, stateUpdater] = useImmer({
     voiceList: null as MyVoice[]|null,
-    popularity: {} as {[voiceKey: string]: number},
     activityLog: "",
     isExpanded: {} as Record<string, boolean>,
     showInfoBox: false,
+    sample: null as string|null,
     autoInstallPercent: null as number|null,
     test: {
       current: null as null|{type: "speaking"}|{type: "synthesizing", percent: number},
@@ -77,11 +77,13 @@ function App() {
         }
       })
       .catch(reportError)
-    getPopularity()
-      .then(popularity => stateUpdater(draft => {
-        draft.popularity = popularity
-      }))
-      .catch(console.error)
+  }, [])
+
+  //which voice's sample is playing
+  React.useEffect(() => {
+    sampler.watch(key => stateUpdater(draft => {
+      draft.sample = key
+    }))
   }, [])
 
   //advertise voices
@@ -207,11 +209,11 @@ function App() {
         <h2 className="text-muted">Available</h2>
         <VoicesByLanguage
           voices={notInstalled}
-          popularity={state.popularity}
           isExpanded={state.isExpanded}
           toggleExpanded={toggleExpanded}
           onInstall={onInstall}
           autoInstallPercent={state.autoInstallPercent}
+          sample={state.sample}
         />
       </div>
 
@@ -443,13 +445,17 @@ function App() {
           })
           await synth.readyPromise
         }
+        catch (err) {
+          //a voice that failed to load is tried afresh next time, not remembered as broken
+          if (synthesizers.get(voice.key) == synth) synthesizers.delete(voice.key)
+          throw err
+        }
         finally {
           stateUpdater(draft => {
             draft.voiceList!.find(x => x.key == voice.key)!.loadState = "loaded"
           })
         }
 
-        const start = Date.now()
         try {
           stateUpdater(draft => {
             draft.voiceList!.find(x => x.key == voice.key)!.numActiveUsers++
@@ -461,12 +467,6 @@ function App() {
         finally {
           stateUpdater(draft => {
             draft.voiceList!.find(x => x.key == voice.key)!.numActiveUsers--
-          })
-          const duration = Date.now() - start
-          updateStats(stats => {
-            if (!stats.voiceUsage) stats.voiceUsage = {}
-            const hashKey = voice.key + (speakerName ?? "")
-            stats.voiceUsage[hashKey] = (stats.voiceUsage[hashKey] ?? 0) + duration
           })
         }
       }
@@ -569,9 +569,9 @@ function App() {
 
 
 
-function VoicesByLanguage({voices, popularity, isExpanded, toggleExpanded, onInstall, autoInstallPercent}: {
+function VoicesByLanguage({voices, isExpanded, toggleExpanded, onInstall, autoInstallPercent, sample}: {
   voices: MyVoice[]
-  popularity: {[key: string]: number}
+  sample: string|null
   isExpanded: Record<string, boolean>
   toggleExpanded(key: string): void
   onInstall(voice: MyVoice, onProgress: (percent: number) => void): void
@@ -620,9 +620,9 @@ function VoicesByLanguage({voices, popularity, isExpanded, toggleExpanded, onIns
                   <span className="text-muted small ms-1">{(voice.modelFileSize /1e6).toFixed(0)}MB</span>
                 </div>
                 <div className="d-flex gap-1 flex-shrink-0">
-                  <button type="button" className="btn btn-outline-success btn-sm"
-                    onClick={() => sampler.play(voice)}
-                    title="Play sample">&#x1F50A;</button>
+                  <button type="button" className={sample == voice.key ? "btn btn-success btn-sm" : "btn btn-outline-success btn-sm"}
+                    onClick={() => sampler.toggle(voice)}
+                    title={sample == voice.key ? "Stop the sample" : "Play a sample"}>{sample == voice.key ? "\u25A0" : "\u{1F50A}"}</button>
                   <InstallButton voice={voice} onInstall={onInstall}
                     externalPercent={voice.key === "en_US-joe-medium" ? autoInstallPercent : undefined} />
                 </div>

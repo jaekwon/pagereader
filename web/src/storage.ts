@@ -16,18 +16,16 @@ export async function getFile(name: string, fetchFile?: () => Promise<Blob>): Pr
   const folder = await folderPromise
   try {
     const file = await folder.getFileHandle(name)
-    return file.getFile()
+    const blob = await file.getFile()
+    //a file is empty until its first write is closed, and stays empty if that write never finished
+    if (blob.size == 0) throw new DOMException("Empty file", "NotFoundError")
+    return blob
   }
   catch (err) {
     if (fetchFile && err instanceof DOMException && err.name == "NotFoundError") {
       const blob = await fetchFile()
-      folder.getFileHandle(name, {create: true})
-        .then(async file => {
-          const writable = await file.createWritable()
-          await writable.write(blob)
-          await writable.close()
-        })
-        .catch(console.error)
+      //on disk before the caller is told it is there: a voice is read back from disk as soon as it counts as installed
+      await putFile(name, blob).catch(console.error)
       return blob
     }
     else {

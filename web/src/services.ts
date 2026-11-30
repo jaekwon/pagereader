@@ -15,7 +15,7 @@ export async function getVoiceList(): Promise<MyVoice[]> {
   }
   const voicesJson: Record<string, PiperVoice> = await blob.text().then(JSON.parse)
   const voiceList = Object.values(voicesJson)
-    .filter(voice => !config.excludeVoices.has(voice.key))
+    .filter(voice => !config.excludeVoices.has(voice.key) && !config.unsupportedLanguages.test(voice.language.family))
     .map(voice => {
       const modelFile = Object.keys(voice.files).find(x => x.endsWith(".onnx"))
       if (!modelFile) throw new Error("Can't identify model file for " + voice.name)
@@ -132,15 +132,31 @@ export function parseAdvertisedVoiceName(name: string): {modelId: string, speake
 export const sampler = immediate(() => {
   const audio = new Audio()
   audio.crossOrigin = "anonymous"
-  audio.autoplay = true
+  let playing: string|null = null     //the key of the voice whose sample is playing
+  let listener = (key: string|null) => {}
+  function set(key: string|null) {
+    playing = key
+    listener(key)
+  }
+  audio.addEventListener("ended", () => set(null))
+  audio.addEventListener("error", () => set(null))
   return {
-    play(voice: MyVoice, speakerId?: number) {
+    //plays the voice's sample; asked again for the same voice, stops it
+    toggle(voice: MyVoice, speakerId?: number) {
+      if (playing == voice.key) return this.stop()
       const tokens = voice.modelFile.split("/")
       tokens.pop()
       audio.src = config.repoUrl + tokens.join("/") + "/samples/speaker_" + (speakerId ?? 0) + ".mp3"
+      set(voice.key)
+      audio.play().catch(() => playing == voice.key && set(null))
     },
     stop() {
       audio.pause()
+      set(null)
+    },
+    //tells the page which sample is playing, so it can show a stop button on it
+    watch(onChange: (key: string|null) => void) {
+      listener = onChange
     }
   }
 })
@@ -166,48 +182,3 @@ export const messageDispatcher = immediate(() => {
   })
   return dispatcher
 })
-
-
-interface Stats {
-  createTime: number
-  voiceUsage?: {[voiceKey: string]: number|undefined}
-}
-
-export async function updateStats(updater: (stats: Stats) => void) {
-  try {
-    const stats: Stats = await getFile(config.stats.file)
-      .then(blob => blob.text())
-      .then(JSON.parse)
-      .catch(err => {
-        if (err instanceof DOMException && err.name == "NotFoundError") return {createTime: Date.now()}
-        throw err
-      })
-    updater(stats)
-    if (Date.now() - stats.createTime >= config.stats.maxAge) {
-      await fetch(config.serviceUrl + "/piper?capabilities=submitStats-1.0", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({method: "submitStats", stats})
-      })
-      await deleteFile(config.stats.file)
-    }
-    else {
-      await putFile(config.stats.file, new Blob([JSON.stringify(stats)], {type: "application/json"}))
-    }
-  }
-  catch (err) {
-    console.error(err)
-  }
-}
-
-
-export async function getPopularity() {
-  const res = await fetch(config.serviceUrl + "/piper?capabilities=getVoiceStats-1.0", {
-    method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({method: "getVoiceStats"})
-  })
-  if (!res.ok) throw new Error("Server return " + res.status)
-  const voiceStats = await res.json()
-  return voiceStats.popularity
-}
