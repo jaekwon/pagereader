@@ -273,6 +273,156 @@ test("roman numerals parse", () => {
   for (const r of ["IIII", "VV", "IC", "XM", "ABC", "", "IIX", "VX"]) assert.equal(T.romanToInt(r), 0, r)
 })
 
+// ------------------------------------------------------------ verse numbers
+
+const para = text => ({kind: "para", level: 0, text, prefix: ""})
+const said = (texts, opts = en) => T.cleanBlocks(texts.map(t => typeof t == "string" ? para(t) : t), opts)
+const scripture = {lang: "en-US", scripture: true}
+
+test("verse numbers stuck to the first word of each verse are not read", () => {
+  assert.equal(said(["1This is the book of the generations of Adam. In the day that God created man, He made him in His own likeness. 2Male and female He created them, and He blessed them. 3When Adam was 130 years old, he had a son; 4and after he had become the father of Seth, Adam lived 800 years. 5I am told he had other sons."]),
+    "This is the book of the generations of Adam. In the day that God created man, He made him in His own likeness. Male and female He created them, and He blessed them. When Adam was 130 years old, he had a son; and after he had become the father of Seth, Adam lived 800 years. I am told he had other sons.")
+  // across paragraphs, with a quotation mark between the number and the word, and with a verse missing (Matthew 18:11)
+  assert.equal(said(["9And if your eye causes you to stumble, gouge it out.", "10“See that you do not despise any of these little ones.", "12What do you think?", "13And if he finds it, truly I tell you, he rejoices."]),
+    "And if your eye causes you to stumble, gouge it out.\n“See that you do not despise any of these little ones.\nWhat do you think?\nAnd if he finds it, truly I tell you, he rejoices.")
+})
+
+test("verse numbers written chapter:verse are not read", () => {
+  assert.equal(said(["5:1 This is the book of the generations of Adam. 5:2 Male and female created he them; and blessed them, 5:3 And Adam lived an hundred and thirty years."]),
+    "This is the book of the generations of Adam. Male and female created he them; and blessed them, And Adam lived an hundred and thirty years.")
+  assert.equal(said(["3:16 For God so loved the world.", "3:17 For God sent not his Son into the world to condemn the world.", "3:18 He that believeth on him is not condemned."]),
+    "For God so loved the world.\nFor God sent not his Son into the world to condemn the world.\nHe that believeth on him is not condemned.")
+})
+
+test("verse numbers alone on their lines are not read", () => {
+  assert.equal(said(["9", "When Enosh was ninety years old, he begot Kenan.", "10", "Enosh lived eight hundred and fifteen years after he begot Kenan.", "11", "The whole lifetime of Enosh was nine hundred and five years; then he died.", "12 When Kenan was seventy years old, he begot Mahalalel."]),
+    "When Enosh was ninety years old, he begot Kenan.\nEnosh lived eight hundred and fifteen years after he begot Kenan.\nThe whole lifetime of Enosh was nine hundred and five years; then he died.\nWhen Kenan was seventy years old, he begot Mahalalel.")
+})
+
+test("verse numbers after the ends of sentences are not read", () => {
+  assert.equal(said(["16 “For God so loved the world that He gave His one and only Son. 17 For God did not send His Son into the world to condemn the world. 18 Whoever believes in Him is not condemned."]),
+    "“For God so loved the world that He gave His one and only Son. For God did not send His Son into the world to condemn the world. Whoever believes in Him is not condemned.")
+})
+
+test("raised verse numbers typed as characters are not read", () => {
+  assert.equal(said(["¹In the beginning God created the heavens and the earth. ²Now the earth was formless and void. ³And God said, “Let there be light.” ¹⁰And it was so."]),
+    "In the beginning God created the heavens and the earth. Now the earth was formless and void. And God said, “Let there be light.” ¹⁰And it was so.")
+})
+
+test("on a page of scripture, numbers at the heads of lines are verse numbers", () => {
+  const verses = ["1 In the beginning God created the heavens and the earth.", "2 Now the earth was formless and void,", "3 and God said, “Let there be light.”", "4 And God saw that the light was good."]
+  const bare = "In the beginning God created the heavens and the earth.\nNow the earth was formless and void\nand God said, “Let there be light.”\nAnd God saw that the light was good."
+  assert.equal(said(verses, scripture), bare)
+  // "1. In the beginning" is how a list is numbered, on a page of scripture too: an outline keeps its numbers
+  const outline = ["1. God", "2. Adam and Eve", "3. Creation", "4. The Flood"]
+  assert.equal(said(outline, scripture), outline.join("\n"))
+  // elsewhere they are left alone: steps and amounts are written the same way
+  assert.equal(said(verses), verses.join("\n").replace("void,", "void"))
+  const steps = ["1 Preheat the oven.", "2 Mix the flour and the water.", "3 Bake for forty minutes."]
+  assert.equal(said(steps), steps.join("\n"))
+  // verses that run on after a comma, and one that begins with a word that is also a month
+  assert.equal(said(["1 May the LORD answer you in the day of trouble; 2 may He send you help from the sanctuary, 3 and remember all your gifts. 4 May He give you the desires of your heart. 5 May we shout for joy at your victory."], scripture),
+    "May the LORD answer you in the day of trouble; may He send you help from the sanctuary, and remember all your gifts. May He give you the desires of your heart. May we shout for joy at your victory.")
+})
+
+test("numbers that are not verse numbers stay", () => {
+  for (const texts of [
+    ["1 cup of flour", "2 eggs", "3 spoons of sugar"],
+    ["The runners came 1st, 2nd and 3rd, and the rest came 4th."],
+    ["Sizes 1XL, 2XL and 3XL are in stock, in 1kg, 2kg and 3kg bags."],
+    ["The letters 1 John, 2 John and 3 John are short."],
+    ["1 John", "2 John", "3 John", "Jude"],
+    ["The 3 men had 4 dogs and 5 cats."],
+    ["It opened in 2019. 3 years later it closed. 4 people lost their jobs. 5 of them sued."],
+    ["1 May 2020 was a Friday. 2 May: rain all day. 3 May, sun at last."],
+    ["Adam lived 930 years. Seth lived 912 years. Enosh lived 905 years."],
+    ["It weighs 3.5 kg, costs 4,500 yen, and arrives at 5:30 pm on 6/7."],
+    ["1xx (Informational): The request was received.", "2xx (Successful): The request was accepted.", "3xx (Redirection): Further action is needed.", "4xx (Client Error): The request is bad."],
+    ["We let 1bed, 2bed and 3bed flats, with 1day, 2day or 3day notice."],
+    ["1bed flat in London from 900 a month", "2bed flat in Leeds from 700 a month", "3bed house in York from 800 a month"],
+    // a statute's subsections, each number on its own line
+    ["(1)", "In this Act the Convention rights means the rights set out below.", "(2)", "Those Articles are to have effect.", "(3)", "The Articles are set out in Schedule 1."],
+  ]) {
+    assert.equal(said(texts), texts.join("\n"))
+    assert.equal(said(texts, scripture), texts.join("\n"), "on a page of scripture: " + texts[0])
+  }
+  assert.equal(said(["See Fig. 1 Overview. Then Fig. 2 Results. Then Fig. 3 Discussion."]),
+    "See Figure 1 Overview. Then Figure 2 Results. Then Figure 3 Discussion.")
+  // a heading is never a verse
+  const heading = text => ({kind: "heading", level: 2, text, prefix: ""})
+  assert.equal(said([heading("1 Introduction"), "Text.", heading("2 Methods"), "More text.", heading("3 Results"), "The end."], scripture),
+    "1 Introduction.\nText.\n2 Methods.\nMore text.\n3 Results.\nThe end.")
+})
+
+test("a look-alike never takes a verse number's place", () => {
+  // stamps on a list of stories whose ranks count up: the stamps go as furniture, whole, and nothing else does
+  assert.equal(said(["1", "8 hrs ago", "A story about 2 things", "2", "9 hrs ago", "A story about another thing", "3", "10 hrs ago", "A third story, about 4 more things", "4", "11 hrs ago", "And a fourth."]),
+    "A story about 2 things\nA story about another thing\nA third story, about 4 more things\nAnd a fourth.")
+  // "2nd" and "3D" stand between the numbers of a ranking that is dropped; they stay whole
+  assert.equal(said(["1", "The 2nd coming of the 3D film", "2", "A 3D printer for 4K screens", "3", "Third story", "4", "Fourth story", "10", "x"]),
+    "The 2nd coming of the 3D film\nA 3D printer for 4K screens\nThird story\nFourth story\n10")
+  // verses that begin in the middle of a sentence are found between the ones that do not
+  assert.equal(said(["1 Paul, a servant of Christ Jesus, called to be an apostle,", "2 the gospel He promised beforehand through His prophets,", "3 regarding His Son, who was a descendant of David,", "4 and who through the Spirit was declared to be the Son of God.", "5 Through Him we received grace and apostleship.", "6 And you also are among those called.", "7 to all in Rome who are loved by God: grace and peace to you."], scripture),
+    "Paul, a servant of Christ Jesus, called to be an apostle\nthe gospel He promised beforehand through His prophets\nregarding His Son, who was a descendant of David\nand who through the Spirit was declared to be the Son of God.\nThrough Him we received grace and apostleship.\nAnd you also are among those called.\nto all in Rome who are loved by God: grace and peace to you.")
+})
+
+test("the first verse of a passage may begin in a small way", () => {
+  assert.equal(said(["16 for God so loved the world that He gave His one and only Son. 17 For God did not send His Son into the world to condemn the world. 18 Whoever believes in Him is not condemned. 19 And this is the verdict."]),
+    "for God so loved the world that He gave His one and only Son. For God did not send His Son into the world to condemn the world. Whoever believes in Him is not condemned. And this is the verdict.")
+  assert.equal(said(["4In Him was life, and that life was the light of men. 5The light shines in the darkness. 6There came a man who was sent from God. 7He came as a witness."]),
+    "In Him was life, and that life was the light of men. The light shines in the darkness. There came a man who was sent from God. He came as a witness.")
+  // but a measure before a ranking is no verse
+  assert.equal(said(["The 5in screen is small.", "6", "Sixth story", "7", "Seventh story", "8", "Eighth story"]),
+    "The 5in screen is small.\nSixth story\nSeventh story\nEighth story")
+})
+
+test("after a plain line that says the footnotes begin, the notes are not read", () => {
+  // all in one block, as on biblehub.com; what follows the block is read again
+  const blocks = ["The last verse of the chapter.", "Footnotes:\n\n2 a Cited in Matthew 19:4\n2 b Hebrew Adam", "Copyright line.", "More of the page."]
+  assert.equal(said(blocks), "The last verse of the chapter.\nCopyright line.\nMore of the page.")
+  assert.equal(said(blocks, {lang: "en-US", keepSections: true}),
+    "The last verse of the chapter.\nFootnotes:\n2 a Cited in Matthew 19:4\n2 b Hebrew Adam\nCopyright line.\nMore of the page.")
+  // each note its own block: they end at the first block that is not written as a note
+  assert.equal(said(["The last verse.", "Footnotes", "a Or the man", "b. Hebrew Adam", "[c] Greek pleased God", "5:3 Or begot", "* Some manuscripts omit this", "The next thing on the page.", "a note-like line that is read, the notes being over"]),
+    "The last verse.\nThe next thing on the page.\na note-like line that is read, the notes being over")
+  // in a list of contents it is only an entry
+  const item = text => ({kind: "item", level: 0, text, prefix: ""})
+  assert.equal(said([item("Preface"), item("Footnotes"), item("a short entry")]), "Preface.\nFootnotes.\na short entry.")
+})
+
+test("a copyright notice at the foot of the page is not read", () => {
+  const notice = "The Berean Bible (Berean.Bible) Berean Study Bible (BSB) © 2016, 2020 by Bible Hub and Berean.Bible. Used by Permission. All rights Reserved."
+  assert.equal(said(["The last verse.", notice, "OpenBible.com"]), "The last verse.")
+  assert.equal(said(["The last verse.", "Copyright 2026 Example Media. Some text follows it."]), "The last verse.")
+  // only at the foot, and never the whole of what there is to read
+  const lines = []
+  assert.equal(T.cleanBlocks(["All rights reserved, said the sign on the door.", "He went in anyway.", "Visit example.com"].map(para), {lang: "en-US", lines}),
+    "All rights reserved, said the sign on the door.\nHe went in anyway.\nVisit example.com")
+  assert.deepEqual(lines, [0, 1, 2])
+  const only = "Copyright 2026 Example Media, which is all that this page has to say for itself."
+  assert.equal(said([only]), only)
+  // the looser pass keeps everything
+  const long = "Copyright 2026 Example Media, with a long line of other words after it."
+  assert.equal(said(["The last verse.", long]), "The last verse.")
+  assert.equal(said(["The last verse.", long], {lang: "en-US", keepSections: true}), "The last verse.\n" + long)
+  const kept = []
+  T.cleanBlocks(["One.", "Two.", "Used by permission."].map(para), {lang: "en-US", lines: kept})
+  assert.deepEqual(kept, [0, 1])
+})
+
+table("numbered books of the Bible are said as they are spoken", [
+  ["(1 Chronicles 1:1–3)", "(First Chronicles 1:1 to 3)"],
+  ["See 2 Corinthians and 1 Thessalonians.", "See Second Corinthians and First Thessalonians."],
+  ["Read 1 John 4:8, 2 Peter 3:9 and 3 John 4.", "Read First John 4:8, Second Peter 3:9 and Third John 4."],
+  ["The 2 John Deere tractors and 3 Peter Pan actors", "The 2 John Deere tractors and 3 Peter Pan actors"],
+  ["and he died. {S} And Seth lived {x} long", "and he died. {S} And Seth lived {x} long"],
+])
+
+table("on a page of scripture, the marks set in braces between verses are dropped", [
+  ["and he died. {S} And Seth lived { } long {P}", "and he died. And Seth lived long"],
+  ["a {name} stays", "a {name} stays"],
+], scripture)
+
 const S = require("../extension/sentences.js")
 
 test("sentences: cut where a sentence ends, not at an abbreviation, with their places in the text", () => {

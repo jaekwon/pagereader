@@ -59,7 +59,9 @@
   // where the words appear in order, each whole, with little between them.
   function find(raw, words, from, limit) {
     if (!words.length || words.join("").length < 5) return null
-    const source = words.map(w => `(?<!${EDGE})${w}(?!${EDGE})`).join("[\\s\\S]{0,40}?")
+    // the first word may have a verse number stuck to its front on the page ("2Male"), which the spoken text has lost
+    const source = words.map((w, i) => (i || !/^\p{L}/u.test(w) ? `(?<!${EDGE})` : "(?<!\\p{L})") + w + `(?!${EDGE})`)
+      .join("[\\s\\S]{0,40}?")
     const re = new RegExp(source, "giu")
     re.lastIndex = Math.max(0, from)
     const m = re.exec(raw)

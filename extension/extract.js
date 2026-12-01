@@ -7,7 +7,8 @@
 //      <main>, or the whole body), starting at the selection if there is one
 //   2. walks it block by block, leaving out what is hidden and what is page
 //      furniture: menus, ads, cookie notices, share bars, related links,
-//      footers, footnote marks, icons, code listings, grids of numbers
+//      footers, footnote marks, icons, code listings, grids of numbers, and
+//      the verse numbers of a scripture
 //   3. hands the blocks to the text filter, which rewords or drops what the
 //      speech engine would spell out or mispronounce
 //   4. keeps a note of which part of the page each line of that text came
@@ -85,6 +86,98 @@
   const JUNK_LABEL = /advertis|sponsor|cookie|consent|\bshare\b|social media|breadcrumb|pagination|\brelated\b|recommend|newsletter|subscribe|sign ?up|navigation|\bmenu\b|sidebar|\bfooter\b|toolbar|table of contents|skip to/i
 
   const BLOCK_INSIDE_CELL = "p, div, ul, ol, table, h1, h2, h3, h4, h5, h6, blockquote, pre, li, section, article"
+
+  // Verse numbers. A number by itself in an element whose class says what it
+  // is ("versenum", "verse-number", "reftext", "chapternum") is one anywhere.
+  // The other words, and numbers with no word at all, are only believed on a
+  // page of scripture or when the numbers count up as verses do.
+  const VERSE_MARK = /^[(\[]?\d{1,3}(?:[:.]\d{1,3})?[)\]]?[.:]?$/
+  const VERSE_WORDS = new Set(["verse", "verses", "vers", "versenum", "versenumber", "verseno", "versenr", "vnum",
+    "vref", "reftext", "bcv", "versiculo"])
+  // the chapter number, where it stands in for the number of verse 1 at the head of the chapter's text
+  const CHAPTER_WORDS = new Set(["chapter", "chap", "chapternum", "chapternumber"])
+  const WEAK_VERSE_WORDS = new Set(["v", "vs", "vn", "c", "num", "number", "no", "label"])
+  const VERSE_BOX = "[data-usfm], [data-verse], [data-verse-id], [data-vid], [data-osis]"
+
+  // Footnote marks that are not raised: "them,a" where "a" is a link to the note.
+  const NOTE_WORDS = new Set(["fn", "fnref", "fnmark", "footnote", "footnotes", "footnoteref", "footnotemark",
+    "footnotelink", "noteref", "notemark", "enref", "endnote", "endnoteref", "ftn", "ftnref", "sdfootnoteanc",
+    "sdendnoteanc"])
+
+  // Is this a page of scripture? Its title, address or main heading says so:
+  // "Genesis 5 BSB", "/bible/john/3", "Surah Maryam".
+  const BOOKS = "Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|Samuel|Kings|Chronicles|Ezra|" +
+    "Nehemiah|Esther|Job|Psalms?|Proverbs|Ecclesiastes|Song of (?:Songs|Solomon)|Isaiah|Jeremiah|Lamentations|" +
+    "Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|" +
+    "Matthew|Mark|Luke|John|Acts|Romans|Corinthians|Galatians|Ephesians|Philippians|Colossians|Thessalonians|" +
+    "Timothy|Titus|Philemon|Hebrews|James|Peter|Jude|Revelation|Tobit|Judith|Sirach|Baruch|Maccabees|Nephi|" +
+    "Mosiah|Alma|Helaman|Moroni"
+  const SCRIPTURE = new RegExp("bibl(?:e|ia)|\\b(?:bibel|scriptures?|gospels?|psalms?|testament|qur'?an|koran|" +
+    "surah?|torah|tanakh|talmud|mishnah|book of mormon|septuagint|vulgate|bhagavad|dhammapada|upanishads?)\\b|" +
+    "\\b(?:" + BOOKS + ")[\\s+_.,/-]*(?:chapter[\\s+_./-]*)?\\d{1,3}\\b", "i")
+  const scripture = "scripture" in opts ? !!opts.scripture : (() => {
+    let about = document.title + " " + location.hostname + " "
+    try { about += decodeURIComponent(location.pathname) } catch (err) { about += location.pathname }
+    const h1 = document.querySelector("h1")
+    if (h1) about += " " + h1.textContent.slice(0, 200)
+    return SCRIPTURE.test(about)
+  })()
+
+  // The text of an element that holds one short run of text and nothing else
+  // (however deeply wrapped), or null.
+  function soleText(el) {
+    let node = el
+    for (let depth = 0; depth < 6; depth++) {
+      let only = null
+      for (let c = node.firstChild; c; c = c.nextSibling) {
+        if (c.nodeType == 3 ? !c.nodeValue.trim() : c.nodeType != 1) continue      // white space, comments
+        if (only) return null
+        only = c
+      }
+      if (!only) return null
+      if (only.nodeType == 3) return only.nodeValue.length <= 24 ? only.nodeValue.trim() : null
+      node = only
+    }
+    return null
+  }
+
+  // Elements that hold only a number and count up through the page one by
+  // one, as verse numbers do (footnote marks and line numbers too). Found in
+  // one pass, the first time one is asked about.
+  let counting = null
+  function countsUp(el) {
+    if (!counting) {
+      counting = new Set()
+      const groups = new Map()
+      const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT)
+      let looked = 0
+      for (let node = walker.nextNode(); node && looked < 20000; node = walker.nextNode()) {
+        if (node.nodeValue.length > 24) continue
+        const text = node.nodeValue.trim()
+        if (!text || !VERSE_MARK.test(text)) continue
+        looked++
+        // the outermost element set in the line of text that holds just this number
+        let mark = null
+        for (let up = node.parentElement; up && up !== body && soleText(up) === text; up = up.parentElement) {
+          const display = getComputedStyle(up).display
+          if (!display.startsWith("inline") && display != "contents") break
+          mark = up
+        }
+        if (!mark) continue
+        // numbers marked up the same way, in the same kind of place, are one numbering
+        const key = mark.localName + "." + (mark.getAttribute("class") || "").replace(/\d+/g, "#") + "<" +
+          (mark.parentElement ? mark.parentElement.localName : "")
+        if (!groups.has(key)) groups.set(key, [])
+        groups.get(key).push({mark, n: Number(/\d+(?=\D*$)/.exec(text)[0])})      // of "5:2", the 2
+      }
+      for (const group of groups.values()) {
+        let steps = 0
+        for (let i = 1; i < group.length; i++) if (group[i].n == group[i - 1].n + 1) steps++
+        if (steps >= 2 && steps >= 0.5 * (group.length - 1)) for (const {mark} of group) counting.add(mark)
+      }
+    }
+    return counting.has(el)
+  }
 
   // Sites common enough to deserve their own rules.
   const SITES = [
@@ -259,7 +352,65 @@
       if (text.length > 12) return false
       if (/^(?:st|nd|rd|th|er?|re|e|ème|º|ª)$/i.test(text)) return false      // ordinals: 1st, 2e
       if (el.querySelector("a")) return true
+      const link = el.closest("a")
+      if (link && soleText(link) === text) return true                         // the link is the mark: <a><sup>b</sup></a>
       return /\b(?:ref|reference|cite|citation|footnote|fn|note|endnote)\b/i.test((el.className || "") + " " + (el.id || ""))
+    }
+
+    function isSmallOrRaised(el, cs) {
+      const align = cs.verticalAlign
+      if (el.localName == "sup" || align == "super" || align == "top" || align == "text-top") return true
+      const parent = el.parentElement
+      return !!parent && parseFloat(cs.fontSize) <= 0.86 * parseFloat(getComputedStyle(parent).fontSize)
+    }
+
+    // The first text inside `box` belongs to `el`.
+    function leads(box, el) {
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.nodeValue.trim()) return el.contains(node)
+      }
+      return false
+    }
+
+    // A verse number (or the chapter number that stands in for verse 1) set in
+    // the text of a scripture: left out, as it is when the text is read aloud.
+    function isVerseNumber(el, name, cs, inline, st) {
+      if (st.kind == "heading") return false
+      const mark = soleText(el)
+      if (mark == null || !VERSE_MARK.test(mark)) return false
+      const words = wordsOf(el)
+      if (words && (hasWord(words, VERSE_WORDS) || (scripture && hasWord(words, WEAK_VERSE_WORDS)))) return true
+      const box = el.parentElement
+      if (words && box && hasWord(words, CHAPTER_WORDS)) {
+        // only at the head of a paragraph of text: "Chapter 5" in a list of contents is not this
+        const para = box.closest("p, div, li, td, blockquote, section, article")
+        if (para && leads(para, el) && para.textContent.length >= mark.length + 60) return true
+      }
+      if (!inline) return false
+      if (box && (box.matches(VERSE_BOX) || hasWord(wordsOf(box) || [], VERSE_WORDS)) && leads(box, el)) return true
+      // no word for it: numbers that count up like verses, set small or raised, or bare ("2", not "2.",
+      // which is how a list is numbered) on a page of scripture
+      return countsUp(el) && (isSmallOrRaised(el, cs) || (scripture && /^\d+(?::\d+)?$/.test(mark)))
+    }
+
+    // A footnote mark that is not a raised one: a letter, number or sign that
+    // is a link to its note, or is named as one ("them,a", "man.”b").
+    function isNoteMark(el, name, cs) {
+      const mark = soleText(el)
+      if (mark == null) return false
+      const bare = mark.replace(/^[(\[]|[)\]]$/g, "")
+      if (!/^(?:\p{L}|\p{Ll}{2}|\d{1,3}|[*†‡§¶#]{1,3})$/u.test(bare)) return false
+      const link = name == "a" ? el : (el.querySelector("a") || el.closest("a"))
+      if (hasWord(wordsOf(el) || [], NOTE_WORDS)) return true
+      if (!link || (link !== el && soleText(link) !== mark)) return false
+      if (hasWord(wordsOf(link) || [], NOTE_WORDS)) return true
+      const href = link.getAttribute("href") || ""
+      if (!/^#./.test(href)) return false
+      // a link to a place on this page: set small or raised, or stuck to the word before it
+      if (el.querySelector("sup") || isSmallOrRaised(el, cs)) return true
+      const before = buf.length ? buf[buf.length - 1] : ""
+      return /^(?:\p{Ll}|\d{1,3}|[*†‡§¶#]{1,3})$/u.test(bare) && /[^\s(\[“"‘']$/.test(before)
     }
 
     function alnumLength(text) {
@@ -475,6 +626,14 @@
       const inline = !heading && (dropCap || display.startsWith("inline") || display == "contents" ||
         display.startsWith("ruby") || display.startsWith("table-column"))
       if (!isForced && (isHidden(el, cs) || isJunk(el, name, cs, inline))) return
+      if (!isForced && !heading) {
+        if (isVerseNumber(el, name, cs, inline, st)) {
+          buf.push(" ")           // the verses either side stay two sentences
+          bufNodes.push(" ")
+          return
+        }
+        if (inline && isNoteMark(el, name, cs)) return
+      }
       if (name == "sup" && raisedNumber(el)) return
 
       const visible = cs.visibility == "visible" && parseFloat(cs.fontSize) > 0
@@ -567,7 +726,7 @@
 
     // the text, and for each of its lines the part of the page it came from
     const fromBlock = []
-    const text = T.cleanBlocks(blocks, {lang: opts.lang, keepSections: !strict, lines: fromBlock})
+    const text = T.cleanBlocks(blocks, {lang: opts.lang, keepSections: !strict, lines: fromBlock, scripture})
     const lines = []
     let offset = 0
     for (const [i, line] of text.split("\n").entries()) {
@@ -610,7 +769,7 @@
       if (kept) sel.addRange(kept)
     }
     const plain = T.cleanBlocks(raw.split("\n").map(text => ({kind: "para", level: 0, text, prefix: ""})),
-      {lang: opts.lang, keepSections: true})
+      {lang: opts.lang, keepSections: true, scripture})
     if (plain) {
       result = {text: plain, blocks: 0, rootLen: result.rootLen, map: null}
       mode = "plain"
@@ -625,6 +784,7 @@
     text,
     mode,
     blocks: result.blocks,
+    scripture,
     fromSelection: !!startRange,
     title: document.title,
     lang: document.documentElement.lang || "",

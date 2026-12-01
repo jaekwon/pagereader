@@ -230,6 +230,229 @@
   }
 
 
+  // ----------------------------------------------------------- verse numbers
+
+  // Scripture is printed with its verses numbered: "1 In the beginning ... 2 Now
+  // the earth ...", "5:2 Male and female ...", or with the number stuck to the
+  // word, "2Male and female ...". Nobody reading aloud says the numbers. The page
+  // extractor leaves out the ones a page marks as verse numbers; what reaches
+  // this file is plain text, so here a number is taken for one only when it
+  // stands where a verse number would (alone on a line, at the head of a line or
+  // of a sentence, or stuck to the front of a word) and the numbers around it
+  // count up one by one.
+
+  const RAISED_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹"
+  const MAX_VERSE = 200                 // the longest chapter, Psalm 119, has 176
+  const MAX_VERSE_GAP = 2500            // characters from one verse number to the next
+
+  // Stuck to a number these are never the first word of a verse: "2nd", "3kg", "5GB".
+  const UNIT_ON_NUMBER = /^(?:st|nd|rd|th|x|d|k|m|g|s|h|w|y|l|v|c|f|b|kg|mg|lb|lbs|oz|ml|cl|dl|cm|mm|km|nm|ft|yd|pm|ms|ns|hz|khz|mhz|ghz|kb|mb|gb|tb|px|pt|em|rem|fps|rpm|mph|kph|kmh|hp|kw|kwh|mah|hr|hrs|min|mins|sec|secs|yo|er|ème|xl|fa)$/i
+  // Nor after a number and a space are these: "10 hrs ago", "3 comments", "5 min read".
+  const COUNTED_AFTER_NUMBER = /^(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|yrs?|comments?|replies|reply|views?|likes?|shares?|points?|votes?|reactions?|answers?|posts?|items?|results?|pages?|photos?|images?|videos?|followers?|members?|reviews?|ratings?|stars?|x|am|pm|percent|per|km|kg|cm|mm|ft|lbs?|oz)$/i
+  // Nor are these: "1 John", "2 Kings" are books.
+  const NUMBERED_BOOK = /^(?:Samuel|Sam|Kings|Kgs|Chronicles|Chron|Chr|Corinthians|Cor|Thessalonians|Thess|Timothy|Tim|Peter|Pet|John|Jn|Maccabees|Macc|Esdras|Nephi|Enoch|Clement)\b/
+  // Nor is a day of the month: "1 May 2020", "2 May: rain". ("1 May the LORD answer you" is a verse.)
+  const DATE_AFTER_NUMBER = /^(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?(?:\s*(?:\d|[,:;.–—-])|\s*$)/
+  // Before a number these stops do not end a sentence: "Fig. 2", "No. 3", "Jan. 5".
+  const NOT_A_SENTENCE_END = /(?:^|[^\p{L}])(?:No|Nos|Fig|Figs|Eq|Eqs|Sec|Sect|Ch|Chap|Vol|Pt|Art|pp|p|vs|v|ca|cf|approx|Tab|Ex|Ref|App|Div|Reg|Op|Mt|St|Dr|Mr|Mrs|Ms|Jr|Sr|Gen|Col|Lt|Sgt|Capt|Rev|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|\p{Lu})\.$/u
+
+  // The numbers in a line that stand where a verse number could, each with how
+  // much it looks like one by itself:
+  //   sure   alone on its line, stuck to the front of a word, raised, or
+  //          written chapter:verse
+  //   mid    after the end of a sentence, before a capital: "... died. 6 When"
+  //   start  at the head of a line, before a capital: a list of steps or of
+  //          amounts looks the same ("2 Eggs"), so by itself it proves nothing
+  //   weak   could be one ("3 and God said", "5I am"): believed only where a
+  //          run of the others is missing exactly that number
+  function verseCandidates(line, scripture) {
+    const alone = /^\s*(\d{1,3})(?::(\d{1,3}))?\s*$/.exec(line)
+    if (alone) {
+      const n = Number(alone[2] || alone[1])
+      if (!n || n > MAX_VERSE) return []
+      return [{index: 0, length: line.length, n, chapter: alone[2] ? Number(alone[1]) : null, kind: "sure"}]
+    }
+    const found = []
+    const re = /(\d{1,3})(?::(\d{1,3}))?|[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,3}/g
+    let m
+    while ((m = re.exec(line))) {
+      const before = line.slice(0, m.index)
+      const after = line.slice(m.index + m[0].length)
+      const raised = m[1] === undefined
+      // it stands apart: after a space or an opening quote, not inside a longer number, a price, a code
+      const lead = /[\s“"‘'(\[]*$/.exec(before)[0]
+      if (before && !lead) continue
+      if (/^[\d⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(after)) continue
+      if (m[2] && (/^0/.test(m[2]) || /^\s?[ap]\.?m\b/i.test(after))) continue        // "5:02", "5:15 pm": a time
+      const n = raised ? [...m[0]].reduce((v, ch) => v * 10 + RAISED_DIGITS.indexOf(ch), 0) : Number(m[2] || m[1])
+      if (!n || n > MAX_VERSE) continue
+      const chapter = m[2] ? Number(m[1]) : null
+
+      // where it stands: at the head of the line, after the end of a sentence, after a comma, or inside a sentence
+      const prev = before.slice(0, before.length - lead.length)
+      let place = "inside"
+      if (!prev) place = "start"
+      else if (/[.!?]["”’')\]]*$/.test(prev)) place = NOT_A_SENTENCE_END.test(prev.replace(/["”’')\]]+$/, "")) ? "inside" : "sentence"
+      else if (/[,;:—–]["”’')\]]*$/.test(prev)) place = "clause"
+
+      const stuck = /^([“"‘'(\[]*)(\p{L}+)/u.exec(after)
+      if (stuck) {
+        // "2Male and female": stuck to the front of a word, wherever it stands. Sure when the word
+        // begins a sentence; "1bed, 2bed and 3bed flats" and "1xx, 2xx, 3xx" count up as well.
+        const word = stuck[2]
+        let kind = "sure"
+        let wordy = true
+        if (!raised && chapter == null) {
+          const oneLetterWord = /^[IAOa]$/.test(word)
+          if (UNIT_ON_NUMBER.test(word) && !oneLetterWord) continue
+          if (/^[A-Za-z]+$/.test(word) && !/[aeiouy]/i.test(word)) continue         // "1xx", "2nd", "5Gbps": no word
+          if (word.length <= 3 && word == word.toUpperCase() && !oneLetterWord) {
+            kind = "weak"                     // "2FA", "7UP", "10AM"
+            wordy = false
+          } else if (/^(?:am|in|up)$/.test(word)) {
+            kind = "weak"                     // "5in" is five inches as often as the start of "in the day that ..."
+            wordy = false
+          } else if (oneLetterWord || !(stuck[1] || /^\p{Lu}/u.test(word))) {
+            kind = "weak"                     // "5I am", "4and after": a verse, if the numbers around it say so
+          }
+        }
+        found.push({index: m.index, length: m[0].length, n, chapter, kind, wordy})
+        continue
+      }
+      const gap = /^(\s+)([“"‘'(\[]*)(\p{L}+)/u.exec(after)
+      if (!gap || place == "inside") continue
+      const rest = after.slice(gap[0].length - gap[3].length)           // from the word on
+      if (chapter == null && !raised) {
+        if (n <= 4 && NUMBERED_BOOK.test(rest)) continue
+        if (DATE_AFTER_NUMBER.test(rest) || COUNTED_AFTER_NUMBER.test(gap[3])) continue
+      }
+      const capital = !!gap[2] || /^\p{Lu}/u.test(gap[3])
+      const length = m[0].length + gap[1].length
+      let kind = "weak"
+      if (raised || chapter != null) {
+        kind = "sure"
+      } else if (place == "clause") {
+        if (!scripture) continue
+      } else if (capital) {
+        kind = place == "start" ? "start" : "mid"
+      }
+      // a verse is a few words at least: "3 more", "12 total" are not
+      if (kind == "weak" && rest.trim().split(/\s+/).length < 4) continue
+      found.push({index: m.index, length, n, chapter, kind, wordy: true})
+    }
+    return found
+  }
+
+  // The lines of each block with the verse numbers taken out, or null when there are none.
+  function withoutVerseNumbers(blocks, opts) {
+    const scripture = !!(opts && opts.scripture)
+    const lines = blocks.map(block => String(block.text).split("\n"))
+    const chains = []       // runs of numbers that count up: {members, pending, next, last, chapter}
+    let live = []           // the runs that the next number could still belong to
+    let loose = []          // look-alikes that no run was waiting for
+    const fits = (chain, c) => c.at - chain.last.at <= MAX_VERSE_GAP &&
+      (chain.chapter == null || c.chapter == null || chain.chapter == c.chapter)
+    const longest = (a, z) => z.members.length - a.members.length
+    const add = (chain, c) => {
+      chain.last = c
+      chain.next = c.n + 1
+      if (c.chapter != null) chain.chapter = c.chapter
+      if (c.kind == "weak") {
+        chain.pending.push(c)
+      } else {
+        chain.members.push(...chain.pending, c)
+        chain.pending = []
+      }
+    }
+    let offset = 0
+    for (let b = 0; b < blocks.length; b++) {
+      for (let l = 0; l < lines[b].length; l++) {
+        const line = lines[b][l]
+        // a heading is never a verse, and its number is said ("Chapter 5", "3. Results")
+        const candidates = blocks[b].kind == "heading" || !/[\d⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(line) ? [] : verseCandidates(line, scripture)
+        for (const c of candidates) {
+          c.block = b
+          c.line = l
+          c.at = offset + c.index
+          live = live.filter(chain => c.at - chain.last.at <= MAX_VERSE_GAP)
+          // the number a run is waiting for
+          let chain = live.filter(ch => ch.next == c.n && fits(ch, c)).sort(longest)[0]
+          if (chain) {
+            add(chain, c)
+            continue
+          }
+          if (c.kind == "weak") {
+            // a better look-alike for a number already taken by a poorer one ("3 and God said" after "3D")
+            chain = live.find(ch => fits(ch, c) && c.wordy && ch.pending.some(p => p.n == c.n && !p.wordy))
+            if (chain) {
+              chain.pending = chain.pending.filter(p => p.n < c.n)
+              add(chain, c)
+            } else if (c.wordy) {
+              loose.push(c)   // by itself it starts nothing
+              if (loose.length > 60) loose = loose.slice(-30)
+            }
+            continue
+          }
+          // the real number, after a look-alike took its place in a run: the look-alike goes
+          chain = live.find(ch => fits(ch, c) && ch.pending.some(p => p.n == c.n))
+          if (chain) {
+            chain.pending = chain.pending.filter(p => p.n < c.n)
+            add(chain, c)
+            continue
+          }
+          // one number missing: a verse the translation leaves out, or one written "3-4"
+          chain = live.filter(ch => ch.next == c.n - 1 && ch.members.length >= 2 && !ch.pending.length && fits(ch, c)).sort(longest)[0]
+          if (!chain) {
+            chain = {members: [], pending: [], next: 0, last: c, chapter: null}
+            chains.push(chain)
+            live.push(chain)
+            // the verses just before it that begin in a small way ("16 for God so loved ...") open the run
+            let first = c.n
+            for (let k = loose.length - 1; k >= 0 && first > 1 && c.at - loose[k].at <= MAX_VERSE_GAP; k--) {
+              const w = loose[k]
+              if (w.n != first - 1 || (w.chapter != null && c.chapter != null && w.chapter != c.chapter)) continue
+              chain.members.unshift(w)
+              first = w.n
+            }
+          }
+          add(chain, c)
+        }
+        offset += line.length + 1
+      }
+    }
+
+    const drop = []
+    for (const chain of chains) {
+      const count = {sure: 0, mid: 0, start: 0, weak: 0}
+      for (const c of chain.members) count[c.kind]++
+      // numbers at the heads of lines count once others say this is a numbering of verses, or the page does
+      const heads = scripture || count.sure + count.mid >= 2 ? count.start : 0
+      if (count.sure < 3 && count.sure + count.mid + heads < 3) continue
+      drop.push(...chain.members)
+      // the last verses of a chapter may begin in the middle of a sentence ("32 and Noah was ...") or with "I"
+      drop.push(...chain.pending.filter(c => c.wordy))
+    }
+    if (!drop.length) return null
+    // from the end of each line backwards, so the places of the earlier ones hold
+    drop.sort((a, z) => z.index - a.index)
+    for (const c of drop) {
+      const line = lines[c.block][c.line]
+      lines[c.block][c.line] = line.slice(0, c.index) + line.slice(c.index + c.length)
+    }
+    return lines
+  }
+
+  // A plain line that only says the notes begin ("Footnotes:"): the notes after
+  // it are not read, as under a heading that says so. With no heading to say
+  // where they end, they end at the first line that is not written as a note
+  // is, behind its mark: "2 a Cited in ...", "b. Hebrew ...", "[c] Or ...".
+  const NOTES_LABEL = /^\s*(?:foot|end)notes?\s*:?\s*$/i
+  // A copyright notice at the foot of a page, and a line that is only the site's name.
+  const COPYRIGHT_NOTICE = /\ball rights reserved\b|\bused by permission\b|\bcopyright\b.{0,40}\b(?:19|20)\d{2}\b/i
+  const SITE_NAME = /^[\w-]+(?:\.[\w-]+)+\.?$/
+  const NOTE_LINE = /^\s*(?:[(\[]?(?:\d{1,3}(?::\d{1,3})?|\p{Ll}{1,2}|[*†‡§¶]{1,3})[)\]]?[.:]?\s+){1,2}\S/u
+
+
   // --------------------------------------------------------------- cleaning
 
   const TERMINAL = /[.!?…:;,]["'”’)\]]*$/
@@ -296,6 +519,9 @@
 
     // scripts the voice cannot speak
     t = t.replace(foreignScriptRegex(lang), " ")
+
+    // marks set in braces between the verses of a Hebrew Bible: {S}, {P}, and {ס} with its letter gone
+    if (opts && opts.scripture) t = t.replace(/\{\s*[A-Za-z]?\s*\}/g, " ")
 
     // letter-spaced words and alphabet rows: "S P O N S O R E D", "A B C D"
     t = t.replace(/(?:^|(?<=\s))(?:[A-Za-z]\s){3,}[A-Za-z](?=\s|$|[.,;:!?])/g, m => {
@@ -391,6 +617,11 @@
     // abbreviations the engine spells or clips
     for (const [re, to] of ABBREVIATIONS) t = t.replace(re, to)
 
+    // books of the Bible that come in numbers: "1 Chronicles 1:1" is said "First Chronicles".
+    // Samuel, Peter and John are people too ("2 John Deere tractors"), so those need a chapter after them.
+    t = t.replace(/(?<![\p{L}\p{N}.:,-])([123]) (?=(?:Chronicles|Corinthians|Thessalonians|Maccabees|Nephi)\b|(?:Samuel|Kings|Timothy|Peter|John) \d)/gu,
+      (m, n) => ["First", "Second", "Third"][n - 1] + " ")
+
     // "and/or", "client/server": a slash between words is read as a break
     t = t.replace(/\b([A-Za-z]{2,})\/(?=[A-Za-z]{2,}\b)/g, "$1 ")
 
@@ -425,10 +656,16 @@
   // index of the block the line came from (to find the line on the page again).
   function cleanBlocks(blocks, opts) {
     const out = []
+    const numberless = withoutVerseNumbers(blocks, opts)
     let skipLevel = 0          // > 0 while inside a skipped section
+    let inNotes = false        // while the lines are footnotes that came after a plain "Footnotes:"
     let last = ""
     for (let index = 0; index < blocks.length; index++) {
       const block = blocks[index]
+      if (inNotes) {
+        inNotes = block.kind != "heading" && NOTE_LINE.test(String(block.text))
+        if (inNotes) continue
+      }
       if (block.kind == "heading") {
         const level = block.level || 2
         if (skipLevel && level <= skipLevel) skipLevel = 0
@@ -439,7 +676,11 @@
       }
       if (skipLevel) continue
 
-      for (const rawLine of String(block.text).split("\n")) {
+      for (const rawLine of numberless ? numberless[index] : String(block.text).split("\n")) {
+        if (block.kind == "para" && !(opts && opts.keepSections) && NOTES_LABEL.test(rawLine)) {
+          inNotes = true       // the rest of this block, and the blocks after it that are notes
+          break
+        }
         let line = cleanLine(rawLine, opts)
         if (!line) continue
         if (line.split(/\s+/).length <= 8 && isBoilerplateLine(line)) continue
@@ -455,11 +696,22 @@
         if (opts && opts.lines) opts.lines.push(index)
       }
     }
+    // the page's last words are often its copyright notice, with the site's name under it
+    if (!(opts && opts.keepSections)) {
+      const isNotice = line => line.length <= 300 && COPYRIGHT_NOTICE.test(line)
+      while (out.length > 1) {
+        const tail = out[out.length - 1]
+        if (!isNotice(tail) && !(SITE_NAME.test(tail) && isNotice(out[out.length - 2]))) break
+        out.pop()
+        if (opts && opts.lines) opts.lines.pop()
+      }
+    }
     return out.join("\n")
   }
 
 
-  const api = {cleanLine, cleanBlocks, isBoilerplateLine, isSkipSectionHeading, isCodeToken, romanToInt, ensureTerminal}
+  const api = {cleanLine, cleanBlocks, isBoilerplateLine, isSkipSectionHeading, isCodeToken, romanToInt, ensureTerminal,
+    verseCandidates}
   root.PageReaderText = api
   if (typeof module == "object" && module.exports) module.exports = api
 })(typeof globalThis != "undefined" ? globalThis : this)

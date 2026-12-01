@@ -43,7 +43,7 @@ async function located(name, {select} = {}) {
   }
 }
 
-async function extract(name, {select, lang = "en-US", minify = false} = {}) {
+async function extract(name, {select, lang = "en-US", minify = false, scripture} = {}) {
   const page = await browser.newPage()
   try {
     if (minify) {
@@ -54,7 +54,9 @@ async function extract(name, {select, lang = "en-US", minify = false} = {}) {
       await page.goto("file://" + fixturePath(name), {waitUntil: "load"})
     }
     if (select) await page.evaluate(select)
-    await page.evaluate(lang => { globalThis.__pagereaderOpts = {lang} }, lang)
+    await page.evaluate((lang, scripture) => {
+      globalThis.__pagereaderOpts = scripture === null ? {lang} : {lang, scripture}
+    }, lang, scripture === undefined ? null : scripture)
     await page.evaluate(filterSrc)
     return await page.evaluate(extractSrc)
   } finally {
@@ -270,6 +272,86 @@ test("layout quirks: inline headings, a floated first letter, spaced bylines, te
     "Paris.",
     "Rome.",
   ])
+})
+
+test("scripture: verse numbers, footnote letters and the footnotes are not read", async () => {
+  // the markup of biblehub.com and openbible.com
+  sameLines(await extract("bsb.html"), [
+    "Genesis 5",
+    "Berean Study Bible",
+    "The Descendants of Adam",
+    "(First Chronicles 1:1 to 3)",
+    "This is the book of the generations of Adam. In the day that God created man, He made him in His own likeness. Male and female He created them, and He blessed them. And in the day they were created, He called them “man.”",
+    "When Adam was 130 years old, he had a son in his own likeness, after his own image; and he named him Seth. And after he had become the father of Seth, Adam lived 800 years and had other sons and daughters. So Adam lived a total of 930 years, and then he died.",
+    "When Seth was 105 years old, he became the father of Enosh. And after he had become the father of Enosh, Seth lived 807 years and had other sons and daughters. So Seth lived a total of 912 years, and then he died.",
+    "Enoch",
+    "When Enoch was 65 years old, he became the father of Methuselah. And after he had become the father of Methuselah, Enoch walked with God 300 years and had other sons and daughters. So Enoch lived a total of 365 years.",
+  ])
+})
+
+test("scripture: the highlight of a verse starts at its first word, not at its number", async () => {
+  const found = new Map(await located("bsb.html"))
+  assert.equal(found.get("This is the book of the generations of Adam."), "This is the book of the generations of Adam.")
+  assert.equal(found.get("Male and female He created them, and He blessed them."), "Male and female He created them,a and He blessed them.")
+  assert.equal(found.get("When Seth was 105 years old, he became the father of Enosh."), "When Seth was 105 years old, he became the father of Enosh.")
+  assert.equal(found.get("So Enoch lived a total of 365 years."), "So Enoch lived a total of 365 years.")
+  for (const [sentence, onPage] of found) assert.ok(onPage, "not found: " + sentence)
+})
+
+test("verse numbers are told by their markup or their counting on any page; other numbers stay", async () => {
+  const got = await extract("verses.html")
+  assert.equal(got.scripture, false)
+  sameLines(got, [
+    "Reading group notes.",
+    "We met on Tuesday and read a few passages aloud. Here they are, copied from different places, each of which marks its verse numbers in its own way.",
+    "First passage.",
+    "“For God so loved the world, that he gave his only Son, that whoever believes in him should not perish but have eternal life. For God did not send his Son into the world to condemn the world, but in order that the world might be saved through him. Whoever believes in him is not condemned.",
+    "Second passage.",
+    "The Lord is my shepherd; I shall not want. He makes me lie down in green pastures. He leads me beside still waters. He restores my soul.",
+    "Third passage.",
+    "In the beginning was the Word, and the Word was with God, and the Word was God. He was with God in the beginning. Through Him all things were made.",
+    "Pasted as text.",
+    "In Him was life, and that life was the light of men. The light shines in the darkness, and the darkness has not overcome it. There came a man who was sent from God. He came as a witness.",
+    "“For God so loved the world that He gave His one and only Son. For God did not send His Son into the world to condemn the world. Whoever believes in Him is not condemned.",
+    "What stays.",
+    "Numbers that are not verse numbers are still read out.",
+    "1 Preheat the oven.",
+    "2 Mix the flour and the water.",
+    "3 Bake for forty minutes.",
+    "1 cup of flour",
+    "2 eggs",
+    "3 spoons of sugar",
+    "The letters 1 John, 2 John and 3 John are short. The runners came 1st, 2nd and 3rd.",
+    "See Figure 1 Overview. Then Figure 2 Results. Then Figure 3 Discussion.",
+    "Plan B was better than plan A, said the note at the end.",
+  ])
+})
+
+test("on a page of scripture, plainly set verse numbers are told by their counting alone", async () => {
+  const got = await extract("mamre.html")
+  assert.equal(got.scripture, true)
+  sameLines(got, [
+    "Genesis Chapter 5.",
+    "This is the book of the generations of Adam. In the day that God created man, in the likeness of God made He him;",
+    "male and female created He them, and blessed them, and called their name Adam, in the day when they were created.",
+    "And Adam lived a hundred and thirty years, and begot a son in his own likeness, after his image; and called his name Seth.",
+    "And the days of Adam after he begot Seth were eight hundred years; and he begot sons and daughters.",
+    "Set as bare lines.",
+    "When Enosh was ninety years old, he became the father of Kenan.",
+    "Enosh lived eight hundred and fifteen years after the birth of Kenan, and he had other sons and daughters.",
+    "The whole lifetime of Enosh was nine hundred and five years; then he died.",
+    "When Kenan was seventy years old, he became the father of Mahalalel.",
+    "Set as links.",
+    "And Cainan lived after he begot Malaleel, eight hundred and forty years, and begot sons and daughters. And all the days of Cainan were nine hundred and ten years, and he died.",
+    "With the chapter.",
+    "And Enoch lived sixty and five years, and begat Methuselah: And Enoch walked with God after he begat Methuselah three hundred years, and begat sons and daughters: And all the days of Enoch were three hundred sixty and five years: And Enoch walked with God: and he was not; for God took him.",
+  ])
+  // the same page, not known to be scripture: bold full-size numbers could be steps, and stay
+  const plain = await extract("mamre.html", {scripture: false})
+  assert.match(plain.text, /^1 This is the book of the generations of Adam\./m)
+  assert.match(plain.text, /^2 male and female created He them/m)
+  assert.doesNotMatch(plain.text, /^(?:9|10|11)$/m)           // bare lines that count up are dropped anywhere
+  assert.match(plain.text, /^And Enoch lived sixty and five years/m)
 })
 
 test("a voice in another language keeps its script and skips English rewording", async () => {

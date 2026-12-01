@@ -15,7 +15,7 @@ Read web pages aloud with high quality neural text-to-speech, synthesized locall
 - Nothing leaves the browser but the voice downloads from Hugging Face: the text being read stays on the device. For that reason the Russian, Luxembourgish and Arabic Piper voices are not offered: they need an online service to turn text into sounds.
 
 ## What is read
-`extension/extract.js` picks the content of the page and leaves out what is furniture: menus, ads, cookie notices, share bars, related links, footers, footnote marks, icon text, code listings, grids of numbers.
+`extension/extract.js` picks the content of the page and leaves out what is furniture: menus, ads, cookie notices, share bars, related links, footers, footnote marks, icon text, code listings, grids of numbers, and the verse numbers of a scripture (told by how the page marks them, or by their counting up one by one).
 
 `extension/textfilter.js` then rewords or drops what the voice would spell out or mispronounce: web addresses, hashes and wallet addresses, emoji and symbols, "$5" (otherwise said "dollar five"), "World War II" (otherwise said "roman two"), an all-caps "IT".
 
