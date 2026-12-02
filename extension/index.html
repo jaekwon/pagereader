@@ -10,20 +10,19 @@
         width: 400px;
         overflow-x: hidden;
       }
-      #voice {
-        padding: 6px 8px;
+      body {
         font: 13px system-ui, sans-serif;
+      }
+      .row {
+        padding: 6px 8px;
         display: flex;
         gap: 8px;
         align-items: center;
       }
-      #voice select {
-        flex: 1;
-        min-width: 0;
-        font-size: 13px;
-        padding: 3px 4px;
+      .row[hidden] {
+        display: none;
       }
-      #voice button {
+      .row button {
         flex-shrink: 0;
         padding: 3px 10px;
         cursor: pointer;
@@ -32,13 +31,34 @@
         background: #fff;
         font-size: 13px;
       }
+      .row button:hover:enabled {
+        background: #e8e8e8;
+      }
+      .row button:disabled {
+        cursor: default;
+        opacity: 0.4;
+      }
+      #controls {
+        padding: 8px;
+        background: #f5f5f5;
+        border-bottom: 1px solid #ddd;
+      }
+      #controls button {
+        padding: 6px 16px;
+        font-size: 14px;
+      }
+      #voice select {
+        flex: 1;
+        min-width: 0;
+        font-size: 13px;
+        padding: 3px 4px;
+      }
       #tone {
-        padding: 2px 8px 8px;
-        font: 12px system-ui, sans-serif;
-        color: #555;
-        display: flex;
+        padding-top: 2px;
+        padding-bottom: 8px;
         gap: 6px;
-        align-items: center;
+        font-size: 12px;
+        color: #555;
         border-bottom: 1px solid #ddd;
       }
       #tone label {
@@ -50,37 +70,12 @@
         flex: 1;
         min-width: 0;
       }
-      #piper {
-        font: 13px system-ui, sans-serif;
-      }
-      #piper summary {
-        padding: 7px 8px;
-        cursor: pointer;
-        color: #444;
-      }
-      #piper-note {
-        padding: 0 8px 6px;
-        font-size: 12px;
-        color: #666;
-      }
-      #now, #error {
-        padding: 6px 8px;
-        font: 13px system-ui, sans-serif;
-        display: flex;
-        gap: 8px;
-        align-items: center;
-      }
       #now {
         background: #EFF6FF;
         border-bottom: 1px solid #BFDBFE;
       }
-      #error {
-        background: #FEF2F2;
-        border-bottom: 1px solid #FECACA;
-        color: #991B1B;
-      }
-      #now[hidden], #error[hidden] {
-        display: none;
+      #now button {
+        border-color: #93C5FD;
       }
       #now-title {
         flex: 1;
@@ -89,37 +84,17 @@
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      #now button {
-        flex-shrink: 0;
-        padding: 3px 10px;
-        cursor: pointer;
-        border: 1px solid #93C5FD;
-        border-radius: 4px;
-        background: #fff;
-        font-size: 13px;
+      #error {
+        background: #FEF2F2;
+        border-bottom: 1px solid #FECACA;
+        color: #991B1B;
       }
-      #controls {
-        padding: 8px;
-        background: #f5f5f5;
-        border-bottom: 1px solid #ddd;
-        display: flex;
-        gap: 8px;
+      /* the popup is as tall as what is in it: while the help shows, that has to be the help */
+      body.helping {
+        min-height: 580px;
       }
-      #controls button {
-        padding: 6px 16px;
-        cursor: pointer;
-        border: 1px solid #ccc;
-        border-radius: 4px;
-        background: #fff;
-        font-size: 14px;
-      }
-      #controls button:hover {
-        background: #e8e8e8;
-      }
-      #controls button:disabled {
-        cursor: default;
-        opacity: 0.4;
-        background: #fff;
+      body.helping #help-modal {
+        display: block;
       }
       #help-modal {
         display: none;
@@ -135,7 +110,6 @@
         border-radius: 8px;
         max-height: calc(100vh - 16px);
         overflow-y: auto;
-        font-size: 13px;
         line-height: 1.5;
       }
       #help-modal h3 {
@@ -166,36 +140,30 @@
         color: #666;
         font-size: 12px;
       }
-      iframe {
-        display: block;
-        border: none;
-        height: 340px;
-        width: 100%;
-      }
     </style>
   </head>
   <body>
-    <div id="controls">
+    <div id="controls" class="row">
       <button id="stop-btn" disabled>Stop</button>
       <button id="help-btn">Help</button>
     </div>
-    <div id="voice">
+    <div id="voice" class="row">
       <label for="voice-select">Voice</label>
       <select id="voice-select"></select>
       <button id="voice-test-btn">Test</button>
     </div>
-    <div id="tone">
+    <div id="tone" class="row">
       <label for="tone-range">Tone</label>
       <span>deeper</span>
       <input id="tone-range" type="range" min="-4" max="4" step="1" value="0">
       <span>lighter</span>
     </div>
-    <div id="now" hidden>
+    <div id="now" class="row" hidden>
       <span id="now-icon"></span>
       <span id="now-title"></span>
       <button id="show-tab-btn">Show tab</button>
     </div>
-    <div id="error" hidden></div>
+    <div id="error" class="row" hidden></div>
     <div id="help-modal">
       <div class="help-content">
         <button class="close-help" id="help-close-btn">&times;</button>
@@ -206,35 +174,28 @@
           <li>Right-click without a selection to read the entire page.</li>
           <li>Click <b>Stop</b> to stop reading.</li>
           <li>The tab being read shows a speaker before its title and as its icon. From any other tab, open PageReader and click <b>Show tab</b> to go to it.</li>
+          <li>The sentence being read is highlighted on the page, and the page follows it down. Scroll away and it stays where you put it, until the place being read is back in view.</li>
           <li>Reading stops when you close that tab or leave the page.</li>
           <li>Menus, ads, footnote marks, web addresses and other page furniture are left out. So are the verse numbers of a Bible chapter.</li>
         </ul>
         <h4>Voices</h4>
         <ul>
-          <li>The sentence being read is highlighted on the page, and the page follows it down. Scroll away and it stays where you put it, until the place being read is back in view.</li>
-          <li>Pick a voice at the top and click <b>Test</b> to hear it; click it again to stop. <b>Tone</b> makes the voice deeper and slower, or lighter and quicker. English is read by Phonon, whose voice (65 MB) is downloaded the first time it speaks.</li>
-          <li>For another language, open <b>Other languages</b>, install a voice for it, and choose <b>Other languages</b> as the voice. The speaker icon beside a voice plays a sample; click it again to stop.</li>
+          <li>Pick a voice at the top and click <b>Test</b> to hear it; click it again to stop. <b>Tone</b> makes the voice deeper and slower, or lighter and quicker.</li>
+          <li>The voices speak English. They are made on your own computer by Phonon, whose model (65 MB) is downloaded the first time it speaks.</li>
+          <li>The browser's own speech is offered the same voices, so other apps and extensions that speak through the browser can use them.</li>
         </ul>
-        <h4>TTS Engine</h4>
-        <p>PageReader also registers as a browser TTS engine. Any app or extension that uses the browser's speech synthesis can use PageReader voices.</p>
         <div class="credits">
           <h4>Credits</h4>
           <ul>
             <li><b>PageReader</b> &mdash; by Jae Kwon</li>
             <li><b>Phonon</b> &mdash; neural text-to-speech model, voices and browser runtime by <a href="https://github.com/gradium-ai/xn-ptts" target="_blank">Gradium</a></li>
-            <li><b>Piper TTS</b> &mdash; neural text-to-speech engine by <a href="https://github.com/rhasspy/piper" target="_blank">rhasspy / Michael Hansen</a></li>
-            <li><b>Voice models</b> &mdash; trained on open datasets including CMU Arctic, LibriTTS, VCTK, and others</li>
             <li><b>Browser integration</b> &mdash; originally by <a href="https://lsdsoftware.com" target="_blank">Hai Phan / LSD Software</a></li>
             <li><b>License</b> &mdash; <a href="https://github.com/jaekwon/pagereader/blob/main/LICENSE.md" target="_blank">GNO Network GPL v6</a></li>
           </ul>
         </div>
       </div>
     </div>
-    <details id="piper">
-      <summary>Other languages</summary>
-      <div id="piper-note">Install a voice for the language here, and choose <b>Other languages</b> as the voice above. These are Piper voices; the browser's own speech uses them too.</div>
-      <iframe id="piper-frame" allow="cross-origin-isolated"></iframe>
-    </details>
+    <script src="messages.js"></script>
     <script src="voices.js"></script>
     <script src="popup.js"></script>
   </body>

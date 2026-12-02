@@ -1,6 +1,6 @@
 # PageReader Privacy Policy
 
-**Last updated:** November 29, 2026
+**Last updated:** December 1, 2026
 
 ## Overview
 
@@ -26,7 +26,7 @@ PageReader requests the following browser permissions:
 
 ## Network Requests
 
-PageReader makes network requests only to download voice model files from Hugging Face: `huggingface.co/gradium/phonon-31m-en` and `huggingface.co/gradium/phonon-voices` for the Phonon voices, `huggingface.co/rhasspy/piper-voices` for the Piper voices. These downloads occur the first time a Phonon voice speaks and when you install a Piper voice. No user data is included in these requests.
+PageReader makes network requests only to download its voice model files from Hugging Face: `huggingface.co/gradium/phonon-31m-en` and `huggingface.co/gradium/phonon-voices`. These downloads occur the first time a voice speaks. No user data is included in these requests.
 
 ## Local Storage
 

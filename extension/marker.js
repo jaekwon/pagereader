@@ -11,6 +11,10 @@
 // The icons ship with the extension rather than being drawn here, because a
 // page's own security policy can refuse a drawn (data:) icon.
 
+// Loaded after messages.js and locate.js. Its value, when it is new to the
+// page, is the name of its highlight, for which the service worker then gives
+// the page a colour.
+
 (() => {
   "use strict"
   if (globalThis.__pagereaderMarker) return false    // already in this page, still listening
@@ -39,8 +43,11 @@
     return title
   }
 
+  // what to call the page: its title, or failing one its address
+  const nameOfPage = () => pageTitle || location.hostname + location.pathname
+
   function wantedTitle() {
-    return PREFIX[state] + (pageTitle || location.hostname + location.pathname)
+    return PREFIX[state] + nameOfPage()
   }
 
   function showTitle() {
@@ -184,36 +191,34 @@
     showIcon()
   }
 
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-    if (!message || message.to != "pagereader-marker") return
-    if (message.method == "set") set(message.state, message.hadIcon)
-    if (message.method == "at") showAt(message.start, message.end)
-    sendResponse({state, spoken, following})
-  })
+  // How the page stands: its mark, the words highlighted, and its own title.
+  const where = () => ({state, spoken, following, title: nameOfPage()})
 
-  function tellServiceWorker(type, method) {
-    try {
-      return chrome.runtime.sendMessage({to: "service-worker", type, id: String(Math.random()), method, args: {}})
-    } catch (err) {
-      return Promise.reject(err)      // the extension was reloaded under this page
-    }
-  }
+  answerAs("marker", {
+    set(args) {
+      set(args.state, args.hadIcon)
+      return where()
+    },
+    at(args) {
+      showAt(args.start, args.end)
+      return where()
+    },
+    where,
+  })
 
   // Leaving the page: take the mark off (the page may be kept for the back
   // button) and tell the service worker, which stops the reading.
   window.addEventListener("pagehide", () => {
     if (!state) return
     clear()
-    tellServiceWorker("notification", "pageHidden").catch(() => {})
+    tell("service-worker", "pageHidden")
   })
 
   // Back on a kept page: mark it again only if it is still the one being read.
   window.addEventListener("pageshow", event => {
     if (!event.persisted) return
-    tellServiceWorker("request", "markerState")
-      .then(res => set(res && res.result, hadIcon))
-      .catch(() => {})
+    ask("service-worker", "markerState").then(now => set(now, hadIcon), () => {})
   })
 
-  return true
+  return HIGHLIGHT
 })();

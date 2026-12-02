@@ -1,11 +1,9 @@
-// PageReader's English voice engine: Phonon.
+// PageReader's voice engine: Phonon.
 //
-// Runs in the offscreen document beside Piper. Phonon makes speech in a worker
-// of its own and hands it over as it goes, 80 ms at a time, so the first sound
-// comes a fraction of a second after the text is given. This file feeds it the
-// text a paragraph at a time and plays what comes back.
-//
-// offscreen.js reaches it through window.phononEngine.
+// Phonon makes speech in a worker of its own and hands it over as it goes,
+// 80 ms at a time, so the first sound comes a fraction of a second after the
+// text is given. This file feeds it the text a sentence at a time and plays
+// what comes back. offscreen.js, the document it runs in, decides what is said.
 
 import {PhononTTS} from "./phonon/index.js"
 
@@ -17,31 +15,31 @@ const PARAGRAPH_PAUSE = 0.45
 const SENTENCE_PAUSE = 0.12
 
 let loading = null          // the model, once asked for
-let progress = null         // 0..1 while the model downloads
+let fetched = null          // 0..1 while the model downloads
 let run = 0                 // each reading has a number; a later one retires the earlier
 let controller = null
 let audio = null
-let stats = {seconds: 0, peak: 0}
+let heard = {seconds: 0, peak: 0}
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
 function load() {
   if (!loading) {
-    progress = 0
+    fetched = 0
     loading = PhononTTS.load({
       lang: "en",
       model: phononModel(),
       quant: "q8",
       voices: [],             // each voice is fetched when it is first used
       onProgress: p => {
-        if (p.total && p.total > 10e6) progress = p.loaded / p.total      // the weights; the rest is small
+        if (p.total && p.total > 10e6) fetched = p.loaded / p.total      // the weights; the rest is small
       },
     }).then(tts => {
-      progress = null
+      fetched = null
       return tts
     }, err => {
       loading = null
-      progress = null
+      fetched = null
       throw err
     })
   }
@@ -62,11 +60,11 @@ function stopAudio() {
 // callbacks: onStart (first sound), onAt (a sentence begins to be heard: where
 // it starts and ends in the text), onBeat (every few seconds while speaking),
 // onEnd (all of it has been heard), onError.
-async function speak(text, voice, callbacks) {
+export async function speak(text, voice, callbacks) {
   const mine = ++run
   stopAudio()
   const abort = controller = new AbortController()
-  stats = {seconds: 0, peak: 0}
+  heard = {seconds: 0, peak: 0}
   let beat = null
   let clock = null
   try {
@@ -105,10 +103,10 @@ async function speak(text, voice, callbacks) {
         }
         source.start(at)
         at += buffer.duration
-        stats.seconds += buffer.duration
+        heard.seconds += buffer.duration
         for (let i = 0; i < pcm.length; i += 16) {
           const s = pcm[i] < 0 ? -pcm[i] : pcm[i]
-          if (s > stats.peak) stats.peak = s
+          if (s > heard.peak) heard.peak = s
         }
         if (!started) {
           started = true
@@ -136,17 +134,16 @@ async function speak(text, voice, callbacks) {
   }
 }
 
-function stop() {
+export function stop() {
   run++
   stopAudio()
 }
 
-window.phononEngine = {
-  speak,
-  stop,
-  pause: () => audio && audio.suspend(),
-  resume: () => audio && audio.resume(),
-  progress: () => progress,
-  stats: () => stats,
-}
-window.dispatchEvent(new Event("phonon-engine"))
+export const pause = () => audio && audio.suspend()
+export const resume = () => audio && audio.resume()
+
+// How far the model's download has got (0..1), or null when it is not downloading.
+export const progress = () => fetched
+
+// What has been made so far for the reading in progress: seconds of speech, loudest sample.
+export const stats = () => heard

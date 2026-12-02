@@ -1,70 +1,48 @@
+// PageReader's service worker: starts and stops readings, keeps the tab being
+// read marked, and offers the voices to the browser's own speech.
 
-//offscreen document lifecycle
+importScripts("messages.js", "voices.js")
 
-let offscreenPromise = null
 
-async function ensureOffscreen() {
-  if (!offscreenPromise) {
-    offscreenPromise = (async () => {
-      if (!(await chrome.offscreen.hasDocument())) {
-        await chrome.offscreen.createDocument({
-          url: "offscreen.html",
-          reasons: ["AUDIO_PLAYBACK", "WORKERS"],
-          justification: "TTS engine with WASM inference and audio playback"
-        })
-      }
+// ---- the player: the hidden document that makes the speech and plays it (offscreen.js)
+
+let opening = null
+
+function openPlayer() {
+  if (!opening) {
+    opening = (async () => {
+      if (await chrome.offscreen.hasDocument()) return
+      await chrome.offscreen.createDocument({
+        url: "offscreen.html",
+        reasons: ["AUDIO_PLAYBACK", "WORKERS"],
+        justification: "Makes speech with a voice model and plays it while you browse"
+      })
     })()
+    opening.catch(() => { opening = null })
   }
-  return offscreenPromise
+  return opening
 }
 
-
-//communication with the offscreen document, which holds the voice engines
-
-const piperHost = {
-  //the document is open and answering
+const player = {
+  async ask(method, args) {
+    await openPlayer()
+    return ask("player", method, args)
+  },
+  //open, and answering
   async awake() {
-    await ensureOffscreen()
     for (let i = 0; i < 100; i++) {
-      try {
-        if (await this.sendRequest("ping", {})) return
-      } catch (err) {}
+      if (await this.ask("ping").catch(() => false)) return
       await new Promise(r => setTimeout(r, 100))
     }
     throw new Error("PageReader could not start its voice")
-  },
-  //Piper is ready to speak
-  async ready() {
-    await ensureOffscreen()
-    //on first use this waits for the default voice to download
-    for (let i = 0; i < 300; i++) {
-      try {
-        if (await this.sendRequest("areYouThere", {})) return
-      } catch (err) {}
-      await new Promise(r => setTimeout(r, 1000))
-    }
-    throw new Error("The voice is not ready yet (it may still be downloading). Try again in a minute.")
-  },
-  async sendRequest(method, args) {
-    await ensureOffscreen()
-    const {error, result} = await chrome.runtime.sendMessage({
-      to: "piper-host",
-      type: "request",
-      id: String(Math.random()),
-      method,
-      args
-    })
-    return error ? Promise.reject(error) : result
   }
 }
 
 
-
-//what is being read
+// ---- what is being read
 //
-//The offscreen document plays the speech and outlives this service worker, so
-//it keeps the record of what is being read: {id, tabId, speechId, state,
-//pageUrl, pageTitle}. This is a copy, fetched again when the worker restarts.
+// The player keeps the record of it: {id, tabId, speechId, state, pageUrl,
+// pageTitle, hadIcon}. This is a copy, fetched again when this worker restarts.
 
 let reading        //undefined = not asked yet, null = nothing
 let readingAsked = null
@@ -77,7 +55,7 @@ function getReading() {
     readingAsked = (async () => {
       let r = null
       try {
-        if (await chrome.offscreen.hasDocument()) r = (await piperHost.sendRequest("getState", {})) || null
+        if (await chrome.offscreen.hasDocument()) r = (await player.ask("getState")) || null
       } catch (err) {}
       readingAsked = null
       if (reading === undefined) reading = r      //unless it was set while we asked
@@ -87,23 +65,57 @@ function getReading() {
   return readingAsked
 }
 
+//Speaks the text. `about` says what it is: {tabId, pageUrl, pageTitle, hadIcon}
+//for a page, {speechId} for a request from the browser's own speech.
+async function speak(utterance, about, voice) {
+  const session = {id: String(Math.random()), tabId: null, pageUrl: null, pageTitle: "", ...about, state: "loading"}
+  //known here before the player reports it, so that its first events find it
+  reading = session
+  showBadge(session)
+  await player.ask("speak", {utterance, session, voice})
+}
+
+//After a reading failed to start: back to what is true, and say what went wrong.
+async function failed(err, tabId) {
+  reading = undefined
+  const r = await getReading()
+  showBadge(r)
+  if (tabId != null) setMarker(tabId, r && r.tabId == tabId ? r.state : null)
+  showError((err && err.message) || String(err))
+}
+
+async function finished(tabId, sessionId) {
+  const r = await getReading()
+  if (r && r.id == sessionId) {
+    reading = null
+    showBadge(null)
+    setMarker(tabId, null)
+  } else if (!r || r.tabId != tabId) {
+    setMarker(tabId, null)    //an older reading ended; leave the mark if a new one is on the same tab
+  }
+  tell("popup", "changed")
+}
+
+async function stopReading() {
+  //nothing can be speaking if the document that speaks was never opened
+  if (await chrome.offscreen.hasDocument()) await player.ask("stop").catch(console.error)
+}
 
 
-//the mark on the tab being read: a speaker before its title and for its icon
+// ---- the mark on the tab being read (marker.js): a speaker before its title and for its icon
 
 const BADGE = {loading: "…", speaking: "♪"}
 
-//how the sentence being spoken is shown on the page (marker.js draws it)
-const HIGHLIGHT_CSS = "::highlight(pagereader-now) { background-color: rgba(255, 196, 0, 0.45); }"
-
+//puts the mark in the page; answers with how the page stands: {state, title, ...}
 async function injectMarker(tabId, state, hadIcon) {
-  const results = await chrome.scripting.executeScript({target: {tabId}, files: ["locate.js", "marker.js"]})
-  //marker.js answers true when it is new to this page: the page then needs the highlight's colour too
-  if (results[0] && results[0].result) await chrome.scripting.insertCSS({target: {tabId}, css: HIGHLIGHT_CSS})
-  await chrome.tabs.sendMessage(tabId, {to: "pagereader-marker", method: "set", state, hadIcon})
+  const results = await chrome.scripting.executeScript({target: {tabId}, files: ["messages.js", "locate.js", "marker.js"]})
+  //a mark that is new to the page names its highlight, which the page is then given a colour for
+  const highlight = results[0] && results[0].result
+  if (highlight) {
+    await chrome.scripting.insertCSS({target: {tabId}, css: `::highlight(${highlight}) { background-color: rgba(255, 196, 0, 0.45); }`})
+  }
+  return askTab(tabId, "set", {state, hadIcon})
 }
-
-const MARKS = /^(?:\u23F3|\uD83D\uDD0A) /
 
 //whether the tab shows an icon of the page's own (not none, and not our speaker)
 function hasOwnIcon(tab, previous) {
@@ -114,15 +126,10 @@ function hasOwnIcon(tab, previous) {
   return !!icon
 }
 
-//marks the tab; returns false if the page being read is no longer in it
-async function setMarker(tabId, state) {
-  if (tabId == null) return false
-  try {
-    await chrome.tabs.sendMessage(tabId, {to: "pagereader-marker", method: "set", state})
-    return true
-  } catch (err) {
-    return false
-  }
+//marks the tab; answers false if the page being read is no longer in it
+function setMarker(tabId, state) {
+  if (tabId == null) return Promise.resolve(false)
+  return askTab(tabId, "set", {state}).then(() => true, () => false)
 }
 
 function showBadge(r) {
@@ -137,7 +144,7 @@ function showError(message) {
   chrome.action.setBadgeBackgroundColor({color: "#EF4444"})
   chrome.action.setBadgeText({text: "!"})
   chrome.action.setTitle({title: "PageReader: " + message})
-  broadcastToPopup("onError", {message})
+  tell("popup", "changed")
 }
 
 function sameDocument(a, b) {
@@ -166,38 +173,31 @@ async function checkReadingTab(attempt = 0) {
   injectMarker(r.tabId, r.state, r.hadIcon).catch(() => {})
 }
 
-async function stopReading() {
-  //nothing can be speaking if the document that speaks was never opened
-  if (!(await chrome.offscreen.hasDocument())) return
-  return piperHost.sendRequest("stop", {}).catch(console.error)
+
+// ---- what the player, the mark and the popup say and ask
+
+//the browser's own speech is told how its request goes
+function tellBrowser(speechId, event) {
+  if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, event)
 }
 
-
-
-//process messages from piper-host (offscreen document), the tab marker and the popup
-
-importScripts("message-dispatcher.js")
-
-const extDispatcher = makeDispatcher("service-worker", {
-  advertiseVoices({voices}) {
-    chrome.ttsEngine.updateVoices(voices)
-  },
-  piperServiceReady() {},
+answerAs("service-worker", {
+  //from the player
   async onStart({speechId}) {
-    reading = undefined       //ask the offscreen document: it knows what just started
+    reading = undefined       //ask the player: it knows what just started
     const r = await getReading()
     if (r) {
       showBadge(r)
       setMarker(r.tabId, r.state)
     }
-    broadcastToPopup("onStart")
-    if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, {type: "start"})
+    tell("popup", "changed")
+    tellBrowser(speechId, {type: "start"})
   },
   onSentence({speechId, tabId, startIndex, endIndex}) {
-    if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, {type: "sentence", charIndex: startIndex, length: endIndex-startIndex})
-    //show on the page what is being said
-    if (tabId != null && startIndex != null) {
-      chrome.tabs.sendMessage(tabId, {to: "pagereader-marker", method: "at", start: startIndex, end: endIndex}).catch(() => {})
+    if (startIndex != null) {
+      tellBrowser(speechId, {type: "sentence", charIndex: startIndex, length: endIndex - startIndex})
+      //show on the page what is being said
+      if (tabId != null) askTab(tabId, "at", {start: startIndex, end: endIndex}).catch(() => {})
     }
     //a look, every few seconds, at whether the page is still there
     if (Date.now() - lastCheck > 4000) {
@@ -207,22 +207,20 @@ const extDispatcher = makeDispatcher("service-worker", {
   },
   onEnd({speechId, tabId, sessionId}) {
     finished(tabId, sessionId)
-    broadcastToPopup("onEnd")
-    if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, {type: "end"})
+    tellBrowser(speechId, {type: "end"})
   },
   onError({speechId, tabId, sessionId, error}) {
     finished(tabId, sessionId)
     const message = (error && error.message) || "Speech failed"
     showError(message)
-    if (speechId != null) chrome.ttsEngine.sendTtsEvent(speechId, {type: "error", errorMessage: message})
+    tellBrowser(speechId, {type: "error", errorMessage: message})
   },
   //stopped, or replaced by another reading
   onCancel({tabId, sessionId}) {
     finished(tabId, sessionId)
-    broadcastToPopup("onEnd")
   },
 
-  //from the tab marker
+  //from the mark in the page
   pageHidden(args, sender) {
     if (sender.tab) setTimeout(() => checkReadingTab(), 300)
   },
@@ -242,86 +240,28 @@ const extDispatcher = makeDispatcher("service-worker", {
       error: lastError && Date.now() - lastError.time < 60000 ? lastError.message : null
     }
   },
-  //speaks a line in the chosen voice, so that voices can be compared from the popup
+  //speaks a line in the chosen voice, so that voices can be compared
   async testVoice() {
     lastError = null
     try {
-      await piperHost.awake()
-      const voice = await piperHost.sendRequest("getVoice", {})
-      if (voice.engine == "piper") await piperHost.ready()
-      const session = {id: String(Math.random()), tabId: null, state: "loading", pageUrl: null, pageTitle: "a test of the voice"}
-      reading = session
-      showBadge(session)
-      await piperHost.sendRequest("speak", {
-        utterance: "This is how I sound when I read a page to you. Not bad for something that lives in a browser tab, is it?",
-        session
-      })
+      await player.awake()
+      await speak("This is how I sound when I read a page to you. Not bad for something that lives in a browser tab, is it?",
+        {pageTitle: "a test of the voice"})
     } catch (err) {
-      reading = undefined
-      showBadge(await getReading())
-      showError((err && err.message) || String(err))
+      await failed(err)
     }
-    return true
   },
+  stop: stopReading,
   async showReadingTab() {
     const r = await getReading()
-    if (!r || r.tabId == null) return false
+    if (!r || r.tabId == null) return
     const tab = await chrome.tabs.update(r.tabId, {active: true})
     await chrome.windows.update(tab.windowId, {focused: true})
-    return true
   }
 })
 
-chrome.runtime.onMessage.addListener(extDispatcher.dispatch)
 
-async function finished(tabId, sessionId) {
-  const r = await getReading()
-  if (r && r.id == sessionId) {
-    reading = null
-    showBadge(null)
-    setMarker(tabId, null)
-  } else if (!r || r.tabId != tabId) {
-    setMarker(tabId, null)    //an older reading ended; leave the mark if a new one is on the same tab
-  }
-}
-
-function broadcastToPopup(method, args) {
-  chrome.runtime.sendMessage({
-    to: "popup",
-    type: "notification",
-    method,
-    args
-  }).catch(() => {})  //popup may not be open
-}
-
-
-
-//context menus
-
-chrome.runtime.onInstalled.addListener(details => {
-  //Phonon speaks English only: whoever had set Piper up for another language keeps Piper
-  if (details.reason == "update") {
-    piperHost.awake()
-      .then(() => piperHost.ready())
-      .then(() => piperHost.sendRequest("keepPiperForOtherLanguages", {}))
-      .catch(() => {})
-  }
-  chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({
-      id: "read-from-here",
-      title: "Read from here",
-      contexts: ["selection", "page"]
-    })
-    chrome.contextMenus.create({
-      id: "stop-reading",
-      title: "Stop reading",
-      contexts: ["selection", "page"]
-    })
-  })
-})
-
-
-//read from selection
+// ---- reading a page: right-click, "Read from here"
 
 //The selection is noted at the click: on first use the voice takes a while to
 //arrive, and the selection may be gone by then.
@@ -335,16 +275,14 @@ function noteSelection(tabId) {
   })
 }
 
-async function extractPage(tabId, lang) {
+//the text of the page that is worth hearing (extract.js)
+async function extractPage(tabId) {
   await chrome.scripting.executeScript({
     target: {tabId},
     func: opts => { globalThis.__pagereaderOpts = opts },
-    args: [{lang}]
+    args: [{lang: VOICE_LANG}]
   })
-  const results = await chrome.scripting.executeScript({
-    target: {tabId},
-    files: ["textfilter.js", "extract.js"]
-  })
+  const results = await chrome.scripting.executeScript({target: {tabId}, files: ["textfilter.js", "extract.js"]})
   return results[0]?.result
 }
 
@@ -355,90 +293,85 @@ async function readFromTab(tab) {
   try {
     //mark the tab at once: the first reading waits for the voice to load
     await noteSelection(tabId)
-    await injectMarker(tabId, "loading", hadIcon)
-    await piperHost.awake()
-    const voice = await piperHost.sendRequest("getVoice", {})
-    let lang = voice.lang || "en-US"
-    if (voice.engine == "piper") {
-      await piperHost.ready()
-      const voices = await piperHost.sendRequest("getVoices", {})
-      if (voices && voices.length) lang = voices[0].lang
-    }
-    const page = await extractPage(tabId, lang)
-    console.log("extracted", page && page.text.length, "characters,", page && page.mode, "for", voice.value)
+    const mark = await injectMarker(tabId, "loading", hadIcon)
+    const awake = player.awake()        //the player opens while the page is gone through
+    awake.catch(() => {})
+    const page = await extractPage(tabId)
+    console.log("extracted", page && page.text.length, "characters,", page && page.mode)
     if (!page || !page.text) throw new Error("Nothing to read on this page")
-    const session = {
-      id: String(Math.random()),
-      tabId,
-      state: "loading",
-      pageUrl: tab.url || null,
-      pageTitle: (tab.title || page.title || "").replace(MARKS, ""),
-      hadIcon
-    }
-    //known here before the offscreen document reports it, so that its first events find it
-    reading = session
-    showBadge(session)
-    await piperHost.sendRequest("speak", {utterance: page.text, session})
+    await awake
+    await speak(page.text, {tabId, pageUrl: tab.url || null, pageTitle: mark.title, hadIcon})
   } catch (err) {
-    const r = await getReading()
-    if (r && r.tabId == tabId && r.state == "loading") {
-      reading = null
-      showBadge(null)
-    }
-    setMarker(tabId, r && r.tabId == tabId && r.state == "speaking" ? "speaking" : null)
-    showError((err && err.message) || String(err))
+    await failed(err, tabId)
     throw err
   }
 }
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId === "read-from-here") {
-    try {
-      await readFromTab(tab)
-    } catch (err) {
-      console.error("readFromTab error:", JSON.stringify(err), err)
-    }
-  }
-  if (info.menuItemId === "stop-reading") {
-    stopReading()
-  }
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId == "read-from-here") readFromTab(tab).catch(err => console.error("readFromTab", err))
+  if (info.menuItemId == "stop-reading") stopReading()
 })
 
 
+// ---- the browser's own speech (chrome.tts, speechSynthesis): the same voices, for whatever asks
 
-//ttsEngine commands
+const spokenName = voice => "PageReader " + voice.label
+
+function offerVoices() {
+  chrome.ttsEngine.updateVoices(VOICES.map(voice => ({
+    voiceName: spokenName(voice),
+    lang: VOICE_LANG,
+    eventTypes: ["start", "sentence", "end", "error"]
+  })))
+}
 
 chrome.ttsEngine.onSpeak.addListener(async (utterance, options, sendTtsEvent) => {
   try {
+    //Events go out later, from a worker that may have restarted in between, so they need the
+    //request's number, which only sendTtsEvent knows: have it show its hand once.
     const speechId = await new Promise(fulfill => {
-      const tmp = chrome.ttsEngine.sendTtsEvent
-      chrome.ttsEngine.sendTtsEvent = function(requestId) {
-        chrome.ttsEngine.sendTtsEvent = tmp
+      const real = chrome.ttsEngine.sendTtsEvent
+      chrome.ttsEngine.sendTtsEvent = requestId => {
+        chrome.ttsEngine.sendTtsEvent = real
         fulfill(requestId)
       }
       sendTtsEvent({type: "dummy"})
     })
-    console.debug("speechId", speechId)
-    await piperHost.ready()
-    await piperHost.sendRequest("speak", {speechId, utterance, ...options})
-  }
-  catch (err) {
-    console.error(err)
+    const voice = VOICES.find(v => spokenName(v) == options.voiceName)
+    await player.awake()
+    await speak(utterance, {speechId, pageTitle: "for another program"}, voice && voice.id)
+  } catch (err) {
+    await failed(err)
     sendTtsEvent({type: "error", errorMessage: err.message})
   }
 })
 
-chrome.ttsEngine.onPause.addListener(() => {
-  piperHost.sendRequest("pause")
-    .catch(console.error)
+for (const what of ["pause", "resume", "stop"]) {
+  chrome.ttsEngine["on" + what[0].toUpperCase() + what.slice(1)].addListener(async () => {
+    if (await chrome.offscreen.hasDocument()) player.ask(what, {fromBrowser: true}).catch(console.error)
+  })
+}
+
+
+// ---- installing, updating, starting
+
+//Versions before 1.2 read other languages with Piper, whose voices (tens of megabytes
+//each) were kept in the extension's private files. Nothing uses them now.
+async function forgetOldVoices() {
+  const folder = await navigator.storage.getDirectory()
+  const names = []
+  for await (const name of folder.keys()) names.push(name)
+  for (const name of names) await folder.removeEntry(name, {recursive: true})
+}
+
+chrome.runtime.onInstalled.addListener(details => {
+  offerVoices()
+  if (details.reason == "update") forgetOldVoices().catch(console.error)
+  chrome.contextMenus.removeAll(() => {
+    for (const [id, title] of [["read-from-here", "Read from here"], ["stop-reading", "Stop reading"]]) {
+      chrome.contextMenus.create({id, title, contexts: ["selection", "page"]})
+    }
+  })
 })
 
-chrome.ttsEngine.onResume.addListener(() => {
-  piperHost.sendRequest("resume")
-    .catch(console.error)
-})
-
-chrome.ttsEngine.onStop.addListener(() => {
-  piperHost.sendRequest("stop")
-    .catch(console.error)
-})
+chrome.runtime.onStartup.addListener(offerVoices)

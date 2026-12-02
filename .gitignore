@@ -1,5 +1,3 @@
 node_modules
-build
-voices
-download-voices.sh
 pagereader.zip
+.DS_Store

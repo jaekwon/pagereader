@@ -26,10 +26,10 @@
   const T = globalThis.PageReaderText
   const opts = globalThis.__pagereaderOpts || {}
   const MAX_LENGTH = 500000
-  const english = /^en\b/i.test(opts.lang || "en")
+  const english = T.isEnglish(opts.lang)
 
   const body = document.body
-  if (!body) return {text: "", mode: "empty", title: document.title, lang: document.documentElement.lang || ""}
+  if (!body) return {text: "", mode: "empty"}
 
 
   // ------------------------------------------------------------------ rules
@@ -104,23 +104,13 @@
     "footnotelink", "noteref", "notemark", "enref", "endnote", "endnoteref", "ftn", "ftnref", "sdfootnoteanc",
     "sdendnoteanc"])
 
-  // Is this a page of scripture? Its title, address or main heading says so:
-  // "Genesis 5 BSB", "/bible/john/3", "Surah Maryam".
-  const BOOKS = "Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|Samuel|Kings|Chronicles|Ezra|" +
-    "Nehemiah|Esther|Job|Psalms?|Proverbs|Ecclesiastes|Song of (?:Songs|Solomon)|Isaiah|Jeremiah|Lamentations|" +
-    "Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|" +
-    "Matthew|Mark|Luke|John|Acts|Romans|Corinthians|Galatians|Ephesians|Philippians|Colossians|Thessalonians|" +
-    "Timothy|Titus|Philemon|Hebrews|James|Peter|Jude|Revelation|Tobit|Judith|Sirach|Baruch|Maccabees|Nephi|" +
-    "Mosiah|Alma|Helaman|Moroni"
-  const SCRIPTURE = new RegExp("bibl(?:e|ia)|\\b(?:bibel|scriptures?|gospels?|psalms?|testament|qur'?an|koran|" +
-    "surah?|torah|tanakh|talmud|mishnah|book of mormon|septuagint|vulgate|bhagavad|dhammapada|upanishads?)\\b|" +
-    "\\b(?:" + BOOKS + ")[\\s+_.,/-]*(?:chapter[\\s+_./-]*)?\\d{1,3}\\b", "i")
+  // Is this a page of scripture? Its title, address or main heading says so.
   const scripture = "scripture" in opts ? !!opts.scripture : (() => {
     let about = document.title + " " + location.hostname + " "
     try { about += decodeURIComponent(location.pathname) } catch (err) { about += location.pathname }
     const h1 = document.querySelector("h1")
     if (h1) about += " " + h1.textContent.slice(0, 200)
-    return SCRIPTURE.test(about)
+    return T.isScripture(about)
   })()
 
   // The text of an element that holds one short run of text and nothing else
@@ -735,7 +725,6 @@
     }
     return {
       text,
-      blocks: blocks.length,
       rootLen,
       map: {lines, nodes: blocks.map(b => b.nodes)},
     }
@@ -771,7 +760,7 @@
     const plain = T.cleanBlocks(raw.split("\n").map(text => ({kind: "para", level: 0, text, prefix: ""})),
       {lang: opts.lang, keepSections: true, scripture})
     if (plain) {
-      result = {text: plain, blocks: 0, rootLen: result.rootLen, map: null}
+      result = {text: plain, rootLen: result.rootLen, map: null}
       mode = "plain"
     }
   }
@@ -780,13 +769,5 @@
   const text = result.text.slice(0, MAX_LENGTH)
   globalThis.__pagereaderMap = result.map && {text, lines: result.map.lines, nodes: result.map.nodes, startNode, startOffset}
 
-  return {
-    text,
-    mode,
-    blocks: result.blocks,
-    scripture,
-    fromSelection: !!startRange,
-    title: document.title,
-    lang: document.documentElement.lang || "",
-  }
+  return {text, mode, scripture, fromSelection: !!startRange}
 })();

@@ -142,7 +142,11 @@
 
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
     "November", "December"]
-  const MONTH_ABBR = {jan: 0, feb: 1, mar: 2, apr: 3, jun: 5, jul: 6, aug: 7, sep: 8, sept: 8, oct: 9, nov: 10, dec: 11}
+  const MONTH_SHORT = "Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec"          // May is short already
+  const monthOf = short => MONTHS.find(name => name.toLowerCase().startsWith(short.toLowerCase().slice(0, 3)))
+  const DAY_BEFORE_DATE = new RegExp("\\b(Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat|Sun)\\.?,?\\s+(?=(?:" + MONTH_SHORT + "|May|\\d))", "g")
+  const MONTH_BEFORE_DAY = new RegExp("\\b(" + MONTH_SHORT + ")\\.?\\s+(?=\\d{1,2}(?:st|nd|rd|th)?\\b|\\d{4}\\b)", "g")
+  const DAY_BEFORE_MONTH = new RegExp("\\b(\\d{1,2})\\s+(" + MONTH_SHORT + ")\\.?(?=\\s+\\d{4}\\b|[\\s,.;:!?)]|$)", "g")
   const DAY_ABBR = {mon: "Monday", tue: "Tuesday", tues: "Tuesday", wed: "Wednesday", thu: "Thursday", thur: "Thursday",
     thurs: "Thursday", fri: "Friday", sat: "Saturday", sun: "Sunday"}
 
@@ -230,6 +234,32 @@
   }
 
 
+  // ---------------------------------------------------------------- scripture
+
+  // The books whose names take a number: "1 John", "2 Kings". Some are people's names too.
+  const BOOKS_NAMED_FOR_PEOPLE = "Samuel|Kings|Timothy|Peter|John"
+  const BOOKS_WITH_NUMBERS = "Chronicles|Corinthians|Thessalonians|Maccabees|Esdras|Nephi"
+  const BOOKS = "Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|Ezra|Nehemiah|Esther|Job|Psalms?|" +
+    "Proverbs|Ecclesiastes|Song of (?:Songs|Solomon)|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|" +
+    "Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi|Matthew|Mark|Luke|Acts|Romans|Galatians|" +
+    "Ephesians|Philippians|Colossians|Titus|Philemon|Hebrews|James|Jude|Revelation|Tobit|Judith|Sirach|Baruch|" +
+    "Mosiah|Alma|Helaman|Moroni|" + BOOKS_NAMED_FOR_PEOPLE + "|" + BOOKS_WITH_NUMBERS
+
+  // Is this a page of scripture? Asked of its title, address and main heading:
+  // "Genesis 5 BSB", "biblehub.com /john/3.htm", "Surah Maryam".
+  const SCRIPTURE = new RegExp("bibl(?:e|ia)|\\b(?:bibel|scriptures?|gospels?|psalms?|testament|qur'?an|koran|" +
+    "surah?|torah|tanakh|talmud|mishnah|book of mormon|septuagint|vulgate|bhagavad|dhammapada|upanishads?)\\b|" +
+    "\\b(?:" + BOOKS + ")[\\s+_.,/-]*(?:chapter[\\s+_./-]*)?\\d{1,3}\\b", "i")
+
+  function isScripture(about) {
+    return SCRIPTURE.test(about)
+  }
+
+  // "1 Chronicles 1:1" is said "First Chronicles". The books that are people's
+  // names too need a chapter after them: "2 John Deere tractors" are not one.
+  const NUMBER_OF_BOOK = new RegExp("(?<![\\p{L}\\p{N}.:,-])([123]) (?=(?:" + BOOKS_WITH_NUMBERS + ")\\b|(?:" + BOOKS_NAMED_FOR_PEOPLE + ") \\d)", "gu")
+
+
   // ----------------------------------------------------------- verse numbers
 
   // Scripture is printed with its verses numbered: "1 In the beginning ... 2 Now
@@ -250,11 +280,12 @@
   // Nor after a number and a space are these: "10 hrs ago", "3 comments", "5 min read".
   const COUNTED_AFTER_NUMBER = /^(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|months?|years?|yrs?|comments?|replies|reply|views?|likes?|shares?|points?|votes?|reactions?|answers?|posts?|items?|results?|pages?|photos?|images?|videos?|followers?|members?|reviews?|ratings?|stars?|x|am|pm|percent|per|km|kg|cm|mm|ft|lbs?|oz)$/i
   // Nor are these: "1 John", "2 Kings" are books.
-  const NUMBERED_BOOK = /^(?:Samuel|Sam|Kings|Kgs|Chronicles|Chron|Chr|Corinthians|Cor|Thessalonians|Thess|Timothy|Tim|Peter|Pet|John|Jn|Maccabees|Macc|Esdras|Nephi|Enoch|Clement)\b/
+  const NUMBERED_BOOK = new RegExp("^(?:" + BOOKS_NAMED_FOR_PEOPLE + "|" + BOOKS_WITH_NUMBERS + "|Sam|Kgs|Chron|Chr|Cor|Thess|Tim|Pet|Jn|Macc|Enoch|Clement)\\b")
   // Nor is a day of the month: "1 May 2020", "2 May: rain". ("1 May the LORD answer you" is a verse.)
-  const DATE_AFTER_NUMBER = /^(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?(?:\s*(?:\d|[,:;.–—-])|\s*$)/
+  const DATE_AFTER_NUMBER = new RegExp("^(?:" + MONTHS.join("|") + "|" + MONTH_SHORT + ")\\.?(?:\\s*(?:\\d|[,:;.–—-])|\\s*$)")
   // Before a number these stops do not end a sentence: "Fig. 2", "No. 3", "Jan. 5".
-  const NOT_A_SENTENCE_END = /(?:^|[^\p{L}])(?:No|Nos|Fig|Figs|Eq|Eqs|Sec|Sect|Ch|Chap|Vol|Pt|Art|pp|p|vs|v|ca|cf|approx|Tab|Ex|Ref|App|Div|Reg|Op|Mt|St|Dr|Mr|Mrs|Ms|Jr|Sr|Gen|Col|Lt|Sgt|Capt|Rev|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|\p{Lu})\.$/u
+  const NOT_A_SENTENCE_END = new RegExp("(?:^|[^\\p{L}])(?:No|Nos|Fig|Figs|Eq|Eqs|Sec|Sect|Ch|Chap|Vol|Pt|Art|pp|p|vs|v|ca|cf|approx|Tab|Ex|Ref|App|Div|Reg|Op|" +
+    "Mt|St|Dr|Mr|Mrs|Ms|Jr|Sr|Gen|Col|Lt|Sgt|Capt|Rev|" + MONTH_SHORT + "|\\p{Lu})\\.$", "u")
 
   // The numbers in a line that stand where a verse number could, each with how
   // much it looks like one by itself:
@@ -600,12 +631,9 @@
         if (mi < 0 || mi > 11 || di < 1 || di > 31) return m
         return MONTHS[mi] + " " + di + ", " + y + (time ? " at " + time : "")
       })
-    t = t.replace(/\b(Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat|Sun)\.?,?\s+(?=(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|\d))/g,
-      (m, d) => DAY_ABBR[d.toLowerCase()] + ", ")
-    t = t.replace(/\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?\s+(?=\d{1,2}(?:st|nd|rd|th)?\b|\d{4}\b)/g,
-      (m, mon) => MONTHS[MONTH_ABBR[mon.toLowerCase()]] + " ")
-    t = t.replace(/\b(\d{1,2})\s+(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?(?=\s+\d{4}\b|[\s,.;:!?)]|$)/g,
-      (m, d, mon) => d + " " + MONTHS[MONTH_ABBR[mon.toLowerCase()]])
+    t = t.replace(DAY_BEFORE_DATE, (m, d) => DAY_ABBR[d.toLowerCase()] + ", ")
+    t = t.replace(MONTH_BEFORE_DAY, (m, mon) => monthOf(mon) + " ")
+    t = t.replace(DAY_BEFORE_MONTH, (m, d, mon) => d + " " + monthOf(mon))
     t = t.replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{2,4})\b/g, "$1 $2 $3")
 
     // fractions and approximations
@@ -617,10 +645,8 @@
     // abbreviations the engine spells or clips
     for (const [re, to] of ABBREVIATIONS) t = t.replace(re, to)
 
-    // books of the Bible that come in numbers: "1 Chronicles 1:1" is said "First Chronicles".
-    // Samuel, Peter and John are people too ("2 John Deere tractors"), so those need a chapter after them.
-    t = t.replace(/(?<![\p{L}\p{N}.:,-])([123]) (?=(?:Chronicles|Corinthians|Thessalonians|Maccabees|Nephi)\b|(?:Samuel|Kings|Timothy|Peter|John) \d)/gu,
-      (m, n) => ["First", "Second", "Third"][n - 1] + " ")
+    // the numbered books of the Bible, as they are said
+    t = t.replace(NUMBER_OF_BOOK, (m, n) => ["First", "Second", "Third"][n - 1] + " ")
 
     // "and/or", "client/server": a slash between words is read as a break
     t = t.replace(/\b([A-Za-z]{2,})\/(?=[A-Za-z]{2,}\b)/g, "$1 ")
@@ -711,7 +737,7 @@
 
 
   const api = {cleanLine, cleanBlocks, isBoilerplateLine, isSkipSectionHeading, isCodeToken, romanToInt, ensureTerminal,
-    verseCandidates}
+    isEnglish, isScripture, verseCandidates}
   root.PageReaderText = api
   if (typeof module == "object" && module.exports) module.exports = api
 })(typeof globalThis != "undefined" ? globalThis : this)

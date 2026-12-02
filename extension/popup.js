@@ -1,136 +1,83 @@
+// PageReader's popup: the voice, its tone, and what is being read.
 
-const stopBtn = document.getElementById("stop-btn")
-const helpModal = document.getElementById("help-modal")
-const now = document.getElementById("now")
-const nowIcon = document.getElementById("now-icon")
-const nowTitle = document.getElementById("now-title")
-const showTabBtn = document.getElementById("show-tab-btn")
-const errorBox = document.getElementById("error")
-const voiceSelect = document.getElementById("voice-select")
+const $ = id => document.getElementById(id)
+const stopBtn = $("stop-btn")
+const testBtn = $("voice-test-btn")
+const voiceSelect = $("voice-select")
+const toneRange = $("tone-range")
 
-function ask(to, method) {
-  return chrome.runtime.sendMessage({
-    to,
-    type: "request",
-    id: String(Math.random()),
-    method,
-    args: {}
-  }).then(res => res && res.result)
-}
+let testing = false       //a test of the voice is being spoken
+let polling = null
 
-//stop button
 
-stopBtn.addEventListener("click", () => {
-  stopBtn.disabled = true
-  ask("piper-host", "stop").catch(console.error)
-})
+// ---- the voice and its tone (voices.js has the list; the choices are used from the next reading on)
 
-//the voice (the list and the choice are in voices.js)
-
-const testBtn = document.getElementById("voice-test-btn")
-const piper = document.getElementById("piper")
-let testing = false
-
-for (const v of PHONON_VOICES) {
-  const option = document.createElement("option")
-  option.value = "phonon:" + v.id
-  option.textContent = v.label
-  voiceSelect.appendChild(option)
-}
-{
-  const option = document.createElement("option")
-  option.value = "piper"
-  option.textContent = "Other languages\u2026"
-  voiceSelect.appendChild(option)
-}
-voiceSelect.value = chosenVoice().value
-
-voiceSelect.addEventListener("change", () => {
-  localStorage.setItem("voice", voiceSelect.value)      //used from the next reading on
-  toneRange.disabled = voiceSelect.value == "piper"
-  if (voiceSelect.value == "piper") piper.open = true
-  else if (testing) test()                               //going through the voices: hear each as it is picked
-})
+for (const voice of VOICES) voiceSelect.add(new Option(voice.label, voice.id))
+voiceSelect.value = voiceFor().id
+toneRange.value = chosenTone()
 
 function test() {
   ask("service-worker", "testVoice").catch(console.error)
   setTimeout(refresh, 200)
 }
 
-//Tone: deeper and slower, or lighter and quicker; each move of the slider is heard at once
-const toneRange = document.getElementById("tone-range")
-toneRange.value = chosenTone()
-toneRange.disabled = voiceSelect.value == "piper"
+voiceSelect.addEventListener("change", () => {
+  localStorage.setItem("voice", voiceSelect.value)
+  if (testing) test()               //going through the voices: hear each as it is picked
+})
+
+//deeper and slower, or lighter and quicker: each move of the slider is heard at once
 toneRange.addEventListener("change", () => {
   localStorage.setItem("tone", toneRange.value)
   test()
 })
 
 //Test speaks a line in the chosen voice; while it speaks, the same button stops it
-testBtn.addEventListener("click", () => {
-  if (testing) ask("piper-host", "stop").catch(console.error)
-  else test()
+const stop = () => ask("service-worker", "stop").catch(console.error)
+testBtn.addEventListener("click", () => testing ? stop() : test())
+stopBtn.addEventListener("click", () => {
+  stopBtn.disabled = true
+  stop()
 })
 
-//the Piper voices are only loaded when they are asked for
-piper.addEventListener("toggle", () => {
-  const frame = document.getElementById("piper-frame")
-  if (piper.open && !frame.getAttribute("src")) frame.src = "piper/index.html?uionly=true"
-})
-if (voiceSelect.value == "piper") piper.open = true
 
-//what is being read, and in which tab
+// ---- what is being read, and in which tab
 
-let polling = null
-
-function refresh() {
-  ask("service-worker", "getPlaybackState").then(async st => {
-    if (!st) return
-    let lead = st.state == "loading" ? "Getting ready: " : "Reading: "
-    if (st.state == "loading") {
-      //the first time, the voice itself is being downloaded
-      const host = await ask("piper-host", "getState").catch(() => null)
-      if (host && host.progress != null) lead = "Downloading the voice, " + Math.round(host.progress * 100) + "%: "
-    }
-    testing = st.isPlaying && st.tabId == null
-    testBtn.textContent = testing ? "Stop" : "Test"
-    stopBtn.disabled = !st.isPlaying
-    now.hidden = !st.isPlaying
-    showTabBtn.hidden = st.tabId == null
-    nowIcon.textContent = st.state == "loading" ? "\u23F3" : "\uD83D\uDD0A"
-    nowTitle.textContent = lead + (st.title || "a page")
-    nowTitle.title = st.title || ""
-    errorBox.hidden = !st.error
-    errorBox.textContent = st.error || ""
-    clearTimeout(polling)
-    if (st.state == "loading") polling = setTimeout(refresh, 700)
-  }).catch(console.error)
+async function refresh() {
+  const st = await ask("service-worker", "getPlaybackState").catch(console.error)
+  if (!st) return
+  const loading = st.state == "loading"
+  let lead = loading ? "Getting ready: " : "Reading: "
+  if (loading) {
+    //the first time, the voice itself is being downloaded
+    const player = await ask("player", "getState").catch(() => null)
+    if (player && player.progress != null) lead = "Downloading the voice, " + Math.round(player.progress * 100) + "%: "
+  }
+  testing = st.isPlaying && st.tabId == null
+  testBtn.textContent = testing ? "Stop" : "Test"
+  stopBtn.disabled = !st.isPlaying
+  $("now").hidden = !st.isPlaying
+  $("show-tab-btn").hidden = st.tabId == null
+  $("now-icon").textContent = loading ? "⏳" : "🔊"
+  $("now-title").textContent = lead + (st.title || "a page")
+  $("now-title").title = st.title || ""
+  $("error").hidden = !st.error
+  $("error").textContent = st.error || ""
+  clearTimeout(polling)
+  if (loading) polling = setTimeout(refresh, 700)
 }
 
+answerAs("popup", {changed: refresh})
 refresh()
 
-showTabBtn.addEventListener("click", () => {
-  ask("service-worker", "showReadingTab").catch(console.error)
-})
+$("show-tab-btn").addEventListener("click", () => ask("service-worker", "showReadingTab").catch(console.error))
 
-//listen for playback state changes
 
-chrome.runtime.onMessage.addListener((message) => {
-  if (message.to === "popup" && message.type === "notification") {
-    refresh()
-  }
-})
+// ---- help
 
-//help button
-
-document.getElementById("help-btn").addEventListener("click", () => {
-  helpModal.style.display = "block"
-})
-document.getElementById("help-close-btn").addEventListener("click", () => {
-  helpModal.style.display = "none"
-})
-helpModal.addEventListener("click", (e) => {
-  if (e.target === e.currentTarget) {
-    e.currentTarget.style.display = "none"
-  }
+const help = on => document.body.classList.toggle("helping", on)
+$("help-btn").addEventListener("click", () => help(true))
+$("help-close-btn").addEventListener("click", () => help(false))
+$("help-modal").addEventListener("click", event => {
+  if (event.target === event.currentTarget) help(false)
 })

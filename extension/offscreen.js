@@ -1,201 +1,61 @@
+// PageReader's player: the hidden document that makes the speech and plays it.
+//
+// It outlives the service worker, which sleeps when idle, so the record of
+// what is being spoken is kept here: {id, tabId, speechId, voice, rate, state,
+// pageUrl, pageTitle, hadIcon}. The service worker asks for it with getState,
+// and is told as the speech starts, moves from sentence to sentence, and ends.
 
-//This document holds the two voice engines and plays their speech: Piper, in
-//the iframe, and Phonon, in phonon-engine.js. Which one reads is the user's
-//choice of voice (voices.js); requests from the browser's own speech
-//interface always go to Piper, whose voices are the ones it is told about.
+import * as phonon from "./phonon-engine.js"
 
-let piperService
-let voices = []       //Piper's installed voices, as it advertises them
-
-//What is being spoken: {id, tabId, speechId, engine, voice, state, pageUrl,
-//pageTitle, hadIcon}. Kept here because this document plays the speech and
-//outlives the service worker, which asks for it with getState.
 let session = null
 
-const expectedOrigin = location.origin
+const ids = () => session ? {speechId: session.speechId, tabId: session.tabId, sessionId: session.id} : {}
 
-const phononReady = new Promise(resolve => {
-  if (window.phononEngine) resolve(window.phononEngine)
-  else window.addEventListener("phonon-engine", () => resolve(window.phononEngine), {once: true})
-})
-
-function ids() {
-  return session ? {speechId: session.speechId, tabId: session.tabId, sessionId: session.id} : {}
-}
-
-//ends the current session without waiting for the speech engine to say so
-function cancelSession() {
+// Ends what is being spoken, and says how it ended: onEnd, onError or onCancel.
+function end(how, args) {
   if (!session) return
-  const args = ids()
+  const told = {...args, ...ids()}
   session = null
-  notifyServiceWorker("onCancel", args)
+  tell("service-worker", how, told)
 }
 
+// The browser's own speech (chrome.tts) may pause and stop only what it started.
+const theirs = args => !args.fromBrowser || (!!session && session.speechId != null)
 
-//what the engines report, whichever of them is speaking
+answerAs("player", {
+  ping: () => true,
+  getVoice: () => voiceFor(),
+  getState: () => session && {...session, progress: phonon.progress(), heard: phonon.stats()},
 
-const speech = {
-  onStart(args) {
-    if (session) session.state = "speaking"
-    notifyServiceWorker("onStart", {...args, ...ids()})
+  // speaks the text in the voice asked for, or else the chosen one, in place of whatever was being spoken
+  speak({utterance, session: given, voice: voiceId}) {
+    const voice = voiceFor(voiceId)
+    end("onCancel")
+    const mine = session = {id: String(Math.random()), tabId: null, pageUrl: null, pageTitle: "", ...given,
+      voice: voice.label, rate: voice.rate, state: "loading"}
+    const current = () => session === mine
+    // not waited for: it runs for as long as the text takes to read
+    phonon.speak(utterance, voice, {
+      onStart() {
+        if (!current()) return
+        mine.state = "speaking"
+        tell("service-worker", "onStart", ids())
+      },
+      onAt: (startIndex, endIndex) => current() && tell("service-worker", "onSentence", {startIndex, endIndex, ...ids()}),
+      onBeat: () => current() && tell("service-worker", "onSentence", ids()),
+      onEnd: () => current() && end("onEnd"),
+      onError: error => current() && end("onError", {error: {name: error.name, message: error.message}}),
+    })
   },
-  onSentence(args) {
-    notifyServiceWorker("onSentence", {...args, ...ids()})
+  pause(args) {
+    if (theirs(args)) phonon.pause()
   },
-  onEnd(args) {
-    //an end before the start belongs to the speech this one replaced
-    if (!session || session.state != "speaking") return
-    const sessionIds = ids()
-    session = null
-    notifyServiceWorker("onEnd", {...args, ...sessionIds})
+  resume(args) {
+    if (theirs(args)) phonon.resume()
   },
-  onError(args) {
-    const sessionIds = ids()
-    session = null
-    const error = args && args.error ? {name: args.error.name, message: args.error.message} : undefined
-    notifyServiceWorker("onError", {...args, error, ...sessionIds})
-  }
-}
-
-
-//handle messages from piper-service (iframe)
-
-const domDispatcher = makeDispatcher("piper-host", {
-  advertiseVoices(args, sender) {
-    piperService = sender
-    voices = args.voices
-    notifyServiceWorker("advertiseVoices", {voices})
-  },
-  onStart(args) {
-    if (session && session.engine == "piper") speech.onStart(args)
-  },
-  onSentence(args) {
-    if (session && session.engine == "piper") speech.onSentence(args)
-  },
-  onEnd(args) {
-    if (session && session.engine == "piper") speech.onEnd(args)
-  },
-  onError(args) {
-    if (session && session.engine == "piper") speech.onError(args)
-  }
-})
-
-window.addEventListener("message", event => {
-  if (event.origin !== expectedOrigin) return
-  const send = message => event.source.postMessage(message, {targetOrigin: expectedOrigin})
-  const sender = {
-    sendRequest(method, args) {
-      const id = String(Math.random())
-      send({to: "piper-service", type: "request", id, method, args})
-      return domDispatcher.waitForResponse(id)
-    }
-  }
-  domDispatcher.dispatch(event.data, sender, send)
-})
-
-function stopPiper(args) {
-  return piperService ? piperService.sendRequest("stop", args || {}).catch(console.error) : undefined
-}
-
-
-//handle messages from extension service worker
-
-const extDispatcher = makeDispatcher("piper-host", {
-  ping() {
-    return true
-  },
-  //is Piper ready to speak (its default voice is downloaded on first use)
-  async areYouThere() {
-    return !!piperService && voices.length > 0
-  },
-  getVoices() {
-    return voices
-  },
-  getVoice() {
-    return chosenVoice()
-  },
-  //the first time, people who had set Piper up for another language keep it
-  keepPiperForOtherLanguages() {
-    if (localStorage.getItem("voice")) return false
-    if (!voices.some(v => !/^en\b/i.test(v.lang))) return false
-    localStorage.setItem("voice", "piper")
-    return true
-  },
-  async getState() {
-    if (!session) return null
-    const phonon = await phononReady
-    return {...session, progress: session.engine == "phonon" ? phonon.progress() : null, heard: phonon.stats()}
-  },
-  async speak(args) {
-    const {session: given, ...speakArgs} = args
-    const voice = args.speechId == null ? chosenVoice() : {engine: "piper"}
-    if (voice.engine == "piper" && !piperService) throw new Error("No service")
-    const phonon = await phononReady
-    cancelSession()
-    const mine = session = {
-      id: String(Math.random()),
-      tabId: null,
-      pageUrl: null,
-      pageTitle: "",
-      ...given,
-      speechId: args.speechId,
-      engine: voice.engine,
-      voice: voice.engine == "phonon" ? voice.label : null,
-      rate: voice.engine == "phonon" ? voice.rate : null,
-      state: "loading"
-    }
-    if (voice.engine == "phonon") {
-      stopPiper()
-      //not waited for: it runs for as long as the page takes to read
-      phonon.speak(args.utterance, voice, {
-        onStart: () => session === mine && speech.onStart({}),
-        onAt: (startIndex, endIndex) => session === mine && speech.onSentence({startIndex, endIndex}),
-        onBeat: () => session === mine && speech.onSentence({}),
-        onEnd: () => session === mine && speech.onEnd({}),
-        onError: error => session === mine && speech.onError({error})
-      })
-      return
-    }
+  stop(args) {
+    if (!theirs(args)) return
+    end("onCancel")
     phonon.stop()
-    try {
-      return await piperService.sendRequest("speak", speakArgs)
-    } catch (err) {
-      if (session === mine) session = null
-      throw err
-    }
   },
-  async pause(args) {
-    (await phononReady).pause()
-    return piperService.sendRequest("pause", args)
-  },
-  async resume(args) {
-    (await phononReady).resume()
-    return piperService.sendRequest("resume", args)
-  },
-  async stop(args) {
-    cancelSession()
-    ;(await phononReady).stop()
-    return stopPiper(args)
-  }
 })
-
-chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
-  return extDispatcher.dispatch(message, sender, res => {
-    if (res.error instanceof Error || res.error instanceof DOMException) {
-      res.error = {
-        name: res.error.name,
-        message: res.error.message
-      }
-    }
-    sendResponse(res)
-  })
-})
-
-function notifyServiceWorker(method, args) {
-  chrome.runtime.sendMessage({
-    to: "service-worker",
-    type: "notification",
-    method,
-    args
-  })
-}

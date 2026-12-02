@@ -279,6 +279,17 @@ const para = text => ({kind: "para", level: 0, text, prefix: ""})
 const said = (texts, opts = en) => T.cleanBlocks(texts.map(t => typeof t == "string" ? para(t) : t), opts)
 const scripture = {lang: "en-US", scripture: true}
 
+test("a page of scripture is told by its title, address or heading", () => {
+  for (const about of ["Genesis 5 BSB openbible.com /chapter/genesis/5.htm", "John 3:16 - Wikipedia", "biblehub.com /psalms/119.htm",
+    "www.esv.org /Genesis+5/", "Surah Maryam", "The New American Bible - IntraText", "1 Corinthians 13 NIV", "Psalm 23", "Douay-Rheims, Genesis Chapter 5"]) {
+    assert.ok(T.isScripture(about), about)
+  }
+  for (const about of ["Notes from the reading group", "Book of Genesis - Wikipedia en.wikipedia.org /wiki/Book_of_Genesis", "John Smith's page",
+    "Speech synthesis", "A bibliography of text to speech", "Numbers and Kings of the chessboard"]) {
+    assert.ok(!T.isScripture(about), about)
+  }
+})
+
 test("verse numbers stuck to the first word of each verse are not read", () => {
   assert.equal(said(["1This is the book of the generations of Adam. In the day that God created man, He made him in His own likeness. 2Male and female He created them, and He blessed them. 3When Adam was 130 years old, he had a son; 4and after he had become the father of Seth, Adam lived 800 years. 5I am told he had other sons."]),
     "This is the book of the generations of Adam. In the day that God created man, He made him in His own likeness. Male and female He created them, and He blessed them. When Adam was 130 years old, he had a son; and after he had become the father of Seth, Adam lived 800 years. I am told he had other sons.")

@@ -22,28 +22,9 @@ test.after(async () => {
   await browser.close()
 })
 
-// For each sentence of the text that would be spoken, the stretch of the page
-// that would be highlighted while it is said.
-async function located(name, {select} = {}) {
-  const page = await browser.newPage()
-  try {
-    await page.goto("file://" + fixturePath(name), {waitUntil: "load"})
-    if (select) await page.evaluate(select)
-    await page.evaluate(() => { globalThis.__pagereaderOpts = {lang: "en-US"} })
-    await page.evaluate(filterSrc)
-    const got = await page.evaluate(extractSrc)
-    await page.evaluate(locateSrc)
-    await page.evaluate(sentencesSrc)
-    return await page.evaluate(text => PageReaderSentences.split(text).map(s => {
-      const range = PageReaderLocate.rangeAt(globalThis.__pagereaderMap, s.start, s.end)
-      return [s.text, range ? range.toString().replace(/\s+/g, " ") : null]
-    }), got.text)
-  } finally {
-    await page.close()
-  }
-}
-
-async function extract(name, {select, lang = "en-US", minify = false, scripture} = {}) {
+// Loads a test page and runs the extractor on it as the service worker does.
+// `then` is given the page and what was extracted, while the page is still open.
+async function onPage(name, {select, lang = "en-US", minify = false, scripture} = {}, then = (page, got) => got) {
   const page = await browser.newPage()
   try {
     if (minify) {
@@ -58,11 +39,25 @@ async function extract(name, {select, lang = "en-US", minify = false, scripture}
       globalThis.__pagereaderOpts = scripture === null ? {lang} : {lang, scripture}
     }, lang, scripture === undefined ? null : scripture)
     await page.evaluate(filterSrc)
-    return await page.evaluate(extractSrc)
+    return await then(page, await page.evaluate(extractSrc))
   } finally {
     await page.close()
   }
 }
+
+// What would be said for the page.
+const extract = (name, opts) => onPage(name, opts)
+
+// For each sentence of what would be said, the stretch of the page that would
+// be highlighted while it is spoken.
+const located = (name, opts) => onPage(name, opts, async (page, got) => {
+  await page.evaluate(locateSrc)
+  await page.evaluate(sentencesSrc)
+  return page.evaluate(text => PageReaderSentences.split(text).map(s => {
+    const range = PageReaderLocate.rangeAt(globalThis.__pagereaderMap, s.start, s.end)
+    return [s.text, range ? range.toString().replace(/\s+/g, " ") : null]
+  }), got.text)
+})
 
 function sameLines(got, want) {
   assert.equal(got.text, want.join("\n"))
