@@ -31,3 +31,6 @@ Read web pages aloud with high quality neural text-to-speech, synthesized locall
   - `tests/extract.test.js`: what would be said for each page in `tests/fixtures/`, in headless Chrome (needs `puppeteer`).
   - `tests/e2e.js`: the reading, the tab marker and the voices in a real Chrome with the extension loaded: start, switch tabs, stop, close, leave, reload, end, pick a voice, test it, speak for another program. Needs a display (`xvfb-run` will do) and network for the voice.
   - `tests/click.js`: the shipped manifest driven by a real right-click (needs `xdotool` as well).
+
+## Who made what
+[AUTHORSHIP.md](AUTHORSHIP.md) has Jae's prompts verbatim and what Claude decided on its own.
