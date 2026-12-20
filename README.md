@@ -34,3 +34,6 @@ Read web pages aloud with high quality neural text-to-speech, synthesized locall
 
 ## Who made what
 [AUTHORSHIP.md](AUTHORSHIP.md) has Jae's prompts verbatim and what Claude decided on its own.
+
+## License
+PageReader is free software under the GNO Network General Public License, version 6, with strong attribution: [LICENSE.md](LICENSE.md). It is the licence of [gno.land](https://gno.land/license) with PageReader's own attribution terms: anything built on it must say "built on PageReader", with links to this repository and to the extension's listing in the Chrome Web Store. Notices for the parts that came from others are in [NOTICE.md](NOTICE.md).

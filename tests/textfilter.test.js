@@ -293,9 +293,12 @@ test("a page of scripture is told by its title, address or heading", () => {
 test("verse numbers stuck to the first word of each verse are not read", () => {
   assert.equal(said(["1This is the book of the generations of Adam. In the day that God created man, He made him in His own likeness. 2Male and female He created them, and He blessed them. 3When Adam was 130 years old, he had a son; 4and after he had become the father of Seth, Adam lived 800 years. 5I am told he had other sons."]),
     "This is the book of the generations of Adam. In the day that God created man, He made him in His own likeness. Male and female He created them, and He blessed them. When Adam was 130 years old, he had a son; and after he had become the father of Seth, Adam lived 800 years. I am told he had other sons.")
-  // across paragraphs, with a quotation mark between the number and the word, and with a verse missing (Matthew 18:11)
-  assert.equal(said(["9And if your eye causes you to stumble, gouge it out.", "10“See that you do not despise any of these little ones.", "12What do you think?", "13And if he finds it, truly I tell you, he rejoices."]),
-    "And if your eye causes you to stumble, gouge it out.\n“See that you do not despise any of these little ones.\nWhat do you think?\nAnd if he finds it, truly I tell you, he rejoices.")
+  // across paragraphs, and with a verse missing (Matthew 18:11)
+  assert.equal(said(["9And if your eye causes you to sin, gouge it out and throw it away.", "10See that you do not look down on any of these little ones.", "12What do you think?", "13And if he finds it, truly I tell you, he rejoices more over that one sheep."]),
+    "And if your eye causes you to sin, gouge it out and throw it away.\nSee that you do not look down on any of these little ones.\nWhat do you think?\nAnd if he finds it, truly I tell you, he rejoices more over that one sheep.")
+  // with a quotation mark between the number and the word
+  assert.equal(said(["2Jesus invited a little child to stand among them. 3“Truly I tell you,” He said, “unless you change and become like little children, you will never enter the kingdom of heaven. 4Therefore, whoever humbles himself like this little child is the greatest in the kingdom of heaven."]),
+    "Jesus invited a little child to stand among them. “Truly I tell you,” He said, “unless you change and become like little children, you will never enter the kingdom of heaven. Therefore, whoever humbles himself like this little child is the greatest in the kingdom of heaven.")
 })
 
 test("verse numbers written chapter:verse are not read", () => {
@@ -306,8 +309,8 @@ test("verse numbers written chapter:verse are not read", () => {
 })
 
 test("verse numbers alone on their lines are not read", () => {
-  assert.equal(said(["9", "When Enosh was ninety years old, he begot Kenan.", "10", "Enosh lived eight hundred and fifteen years after he begot Kenan.", "11", "The whole lifetime of Enosh was nine hundred and five years; then he died.", "12 When Kenan was seventy years old, he begot Mahalalel."]),
-    "When Enosh was ninety years old, he begot Kenan.\nEnosh lived eight hundred and fifteen years after he begot Kenan.\nThe whole lifetime of Enosh was nine hundred and five years; then he died.\nWhen Kenan was seventy years old, he begot Mahalalel.")
+  assert.equal(said(["9", "Enosh lived ninety years, and became the father of Kenan.", "10", "Enosh lived after he became the father of Kenan eight hundred fifteen years, and became the father of other sons and daughters.", "11", "All of the days of Enosh were nine hundred five years, then he died.", "12 Kenan lived seventy years, then became the father of Mahalalel."]),
+    "Enosh lived ninety years, and became the father of Kenan.\nEnosh lived after he became the father of Kenan eight hundred fifteen years, and became the father of other sons and daughters.\nAll of the days of Enosh were nine hundred five years, then he died.\nKenan lived seventy years, then became the father of Mahalalel.")
 })
 
 test("verse numbers after the ends of sentences are not read", () => {

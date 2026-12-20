@@ -7,8 +7,12 @@ It began as a fork of Hai Phan's Piper TTS extension (LSD Software; `LICENSE` ke
 commits are in the history. Jae's commits of March 2026 turned it into PageReader 1.0.0; three of them carry a
 `Co-Authored-By: Claude Opus 4.6` trailer. Versions 1.1.0 to 1.2.0 (2026-11-29 to 2026-12-01) were written by
 Claude (Anthropic's model, run through Claude Code as Jae's assistant) at his prompts and under his direction.
-Those commits are authored as Jae and carry no trailer, so this file is the record of who did what: his prompts
-verbatim and in order, what each one set, and what Claude decided on its own.
+The commits of those versions are authored as Jae and carry no trailer; later ones name Claude in a
+`Co-Authored-By` line. Either way this file is the record of who did what: his prompts verbatim and in order,
+what each one set, and what Claude decided on its own.
+
+The licence is Jae's choice and his file: the GNO Network GPL v6 with strong attribution, in `LICENSE.md` since
+his commit of 2026-03-09.
 
 ## Jae's prompts, verbatim, in order (times in UTC)
 
@@ -89,6 +93,16 @@ Set: version 1.2.0. Piper and the voices for other languages removed; what was w
 Set: the steps for the Chrome Web Store, which he does by hand (the store's pages are closed to browser tools),
 and this file.
 
+**12.** 2026-12-20, 05:15:
+
+> what? i'm back. i want to push to github and publish to the web store. license, Gno GPL with strong attribution
+> see gno.land license
+
+Set: the licence made plain everywhere. `LICENSE.md` already was the GNO Network GPL v6 with strong attribution,
+its body word for word gno.land's, but the fork's MIT file still sat beside it as `LICENSE`, and GitHub labelled
+the repository MIT. That notice moved into `NOTICE.md`; the README, the Help and the store package now state
+the licence.
+
 ## A standing rule of his that shaped the work
 
 "stop doing work on this laptop you're killing cpu... use digital ocean figure it out" (2026-10-20). So nothing
@@ -116,6 +130,9 @@ So that the line is clear, these were not asked for in so many words:
 - **In 1.2.0.** Keeping the browser's own speech engine and giving it the same five voices rather than removing
   it; deleting the voice files earlier versions had left on disk; the one way the parts talk to each other
   (`messages.js`); making room for the Help.
+- **Around the licence.** Keeping the fork's MIT notice, in `NOTICE.md` rather than as the repository's
+  `LICENSE`; putting `LICENSE.md` and `NOTICE.md` in the store package; the line in the Help that gives the
+  copyright, the licence and no warranty; and quoting only public-domain translations of scripture in the tests.
 - **Along the way.** A fix for a new install whose first reading never spoke; `dev/reload.html`; the tests and
   their pages; the wording of the README, the Help, the privacy policy's sections on permissions and downloads,
   and the store description.
