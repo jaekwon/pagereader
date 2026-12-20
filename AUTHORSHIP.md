@@ -103,6 +103,31 @@ its body word for word gno.land's, but the fork's MIT file still sat beside it a
 the repository MIT. That notice moved into `NOTICE.md`; the README, the Help and the store package now state
 the licence.
 
+**13.** 05:25 to 05:32, at the Chrome Web Store, one step at a time:
+
+> yup
+
+> ok i uploaded it do the rest yourself
+
+> submit for review?
+
+Set: he uploaded version 1.2.1 himself. The rest stayed his too: the store's pages are closed to browser tools.
+
+**14.** 05:35:
+
+> how big are the models? can we host them? would that cause abuse?
+
+Claude measured them (66 MB in all), set out the three places they could live (Hugging Face as before, a
+server of his, or inside the extension), recommended the last, and asked: "Want me to build that next version
+with the model inside the package?"
+
+**15.** 05:38:
+
+> yes
+
+Set: version 1.3.0. The model and the voices ship inside the extension, and PageReader makes no network
+requests at all.
+
 ## A standing rule of his that shaped the work
 
 "stop doing work on this laptop you're killing cpu... use digital ocean figure it out" (2026-10-20). So nothing
@@ -133,6 +158,10 @@ So that the line is clear, these were not asked for in so many words:
 - **Around the licence.** Keeping the fork's MIT notice, in `NOTICE.md` rather than as the repository's
   `LICENSE`; putting `LICENSE.md` and `NOTICE.md` in the store package; the line in the Help that gives the
   copyright, the licence and no warranty; and quoting only public-domain translations of scripture in the tests.
+- **In 1.3.0.** Proposing that the model go inside the package (his question was whether to host it); keeping
+  the 64 MB file out of git, behind a script that fetches it and a list of checksums; switching off Phonon's
+  cache of downloads; forbidding the extension's pages, in its manifest, from connecting anywhere; deleting the
+  model that earlier versions had downloaded; and cutting the test browser off from the network.
 - **Along the way.** A fix for a new install whose first reading never spoke; `dev/reload.html`; the tests and
   their pages; the wording of the README, the Help, the privacy policy's sections on permissions and downloads,
   and the store description.

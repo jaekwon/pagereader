@@ -355,9 +355,11 @@ for (const what of ["pause", "resume", "stop"]) {
 
 // ---- installing, updating, starting
 
-//Versions before 1.2 read other languages with Piper, whose voices (tens of megabytes
-//each) were kept in the extension's private files. Nothing uses them now.
-async function forgetOldVoices() {
+//What earlier versions left on disk and nothing uses now: the model that versions before
+//1.3 downloaded (65 MB, in the cache Phonon keeps its downloads in), and the voices of
+//versions before 1.2 (Piper's, tens of megabytes each, in the extension's private files).
+async function forgetOldDownloads() {
+  await caches.delete("phonon-tts-v1")
   const folder = await navigator.storage.getDirectory()
   const names = []
   for await (const name of folder.keys()) names.push(name)
@@ -366,7 +368,7 @@ async function forgetOldVoices() {
 
 chrome.runtime.onInstalled.addListener(details => {
   offerVoices()
-  if (details.reason == "update") forgetOldVoices().catch(console.error)
+  if (details.reason == "update") forgetOldDownloads().catch(console.error)
   chrome.contextMenus.removeAll(() => {
     for (const [id, title] of [["read-from-here", "Read from here"], ["stop-reading", "Stop reading"]]) {
       chrome.contextMenus.create({id, title, contexts: ["selection", "page"]})

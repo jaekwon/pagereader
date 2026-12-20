@@ -47,19 +47,13 @@ async function refresh() {
   const st = await ask("service-worker", "getPlaybackState").catch(console.error)
   if (!st) return
   const loading = st.state == "loading"
-  let lead = loading ? "Getting ready: " : "Reading: "
-  if (loading) {
-    //the first time, the voice itself is being downloaded
-    const player = await ask("player", "getState").catch(() => null)
-    if (player && player.progress != null) lead = "Downloading the voice, " + Math.round(player.progress * 100) + "%: "
-  }
   testing = st.isPlaying && st.tabId == null
   testBtn.textContent = testing ? "Stop" : "Test"
   stopBtn.disabled = !st.isPlaying
   $("now").hidden = !st.isPlaying
   $("show-tab-btn").hidden = st.tabId == null
   $("now-icon").textContent = loading ? "⏳" : "🔊"
-  $("now-title").textContent = lead + (st.title || "a page")
+  $("now-title").textContent = (loading ? "Getting ready: " : "Reading: ") + (st.title || "a page")
   $("now-title").title = st.title || ""
   $("error").hidden = !st.error
   $("error").textContent = st.error || ""

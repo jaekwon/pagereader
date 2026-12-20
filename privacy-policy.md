@@ -1,6 +1,6 @@
 # PageReader Privacy Policy
 
-**Last updated:** December 1, 2026
+**Last updated:** December 19, 2026
 
 ## Overview
 
@@ -14,7 +14,7 @@ Specifically:
 
 - **No analytics or tracking.** PageReader does not use any analytics services, cookies, or tracking mechanisms.
 - **No user accounts.** PageReader does not require or support user accounts.
-- **No data transmission.** All text-to-speech processing happens locally in your browser. Page text is never sent to any external server.
+- **No data transmission.** All text-to-speech processing happens locally in your browser. Page text is never sent to any external server, and PageReader makes no network requests at all.
 
 ## Permissions
 
@@ -26,11 +26,11 @@ PageReader requests the following browser permissions:
 
 ## Network Requests
 
-PageReader makes network requests only to download its voice model files from Hugging Face: `huggingface.co/gradium/phonon-31m-en` and `huggingface.co/gradium/phonon-voices`. These downloads occur the first time a voice speaks. No user data is included in these requests.
+PageReader makes no network requests. The voice model and the voices come inside the extension, so nothing is downloaded when it runs, and the extension's own policy (`connect-src 'self'` in its manifest) forbids its pages from connecting to any server. Versions before 1.3 downloaded the voice model from Hugging Face the first time a voice spoke.
 
 ## Local Storage
 
-Voice model files are stored locally in your browser's storage. No data is synced to the cloud.
+Your choice of voice and tone is kept in the browser's local storage on your device. No data is synced to the cloud.
 
 ## Changes
 

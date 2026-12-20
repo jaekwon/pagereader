@@ -11,4 +11,4 @@ several threads; it is only loaded on a cross-origin isolated page, which the ex
 pages are not).
 
 To update: `npm pack phonon-tts@<version>`, check the integrity, copy the same files, and
-set the model's pinned commit in `../voices.js` to the one in the new `hub.js`.
+set the pinned commits in `tools/fetch-model.sh` (the model's is in the new `hub.js`) and run it with `--record`.

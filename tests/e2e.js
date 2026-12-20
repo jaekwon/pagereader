@@ -1,8 +1,8 @@
 // End-to-end check of the reading, the tab marker and the voices, in a real
 // Chrome with the extension loaded and real speech being made.
 //
-// Needs a display (Xvfb will do) and network: every run starts from a clean
-// browser profile, so the voice is downloaded as on a first install.
+// Needs a display (Xvfb will do) and the voice model in extension/model (make model). Every
+// run starts from a clean browser profile, cut off from the outside network (see rig.js).
 // Run where Chrome is installed:
 //   NODE_PATH=/root/src/node_modules xvfb-run -a -s "-screen 0 1500x700x24" node tests/e2e.js
 //
@@ -113,7 +113,11 @@ async function main() {
     let r = await waitFor(async () => { const t = await tabOf(a.url); return /^(⏳|🔊) /u.test(t.title) && t })
     check("the tab is marked as soon as reading is asked for", r.ok, `${r.ms} ms: ${r.value && r.value.title}`)
     r = await waitFor(speaking(a.url), 180000)
-    check("first use: the voice downloads and the very first reading speaks", r.ok, r.ms + " ms")
+    check("first use: the very first reading speaks, with the outside network shut off", r.ok, r.ms + " ms")
+    const probe = await open("/other?outside")
+    const outside = await probe.page.evaluate(() => fetch("https://huggingface.co/", {mode: "no-cors"}).then(() => "reached", () => "shut off"))
+    await probe.page.close()
+    check("(the test browser cannot reach the outside network)", outside == "shut off", outside)
     check("speaking: speaker before the title", r.ok && r.value.title == SPEAKING + "Tiny Voices Get Big — The Daily Example", r.value && r.value.title)
     check("speaking: speaker icon, on a page whose policy forbids drawn icons", r.ok && speakingIcon(r.value.icon), r.value && r.value.icon)
     let s = await state()
@@ -392,19 +396,34 @@ async function main() {
     check("and the program is told when they start and end", events[0] == "start" && events.at(-1) == "end" && events.includes("sentence"), events.join(" "))
     check("after which nothing is being read", (await state()) == null && (await badge()) == "", await badge())
 
-    // ---- an update from a version that kept other voices in the extension's files
+    // ---- nothing was downloaded, and nothing may be
+    const kept = await inWorker(() => caches.keys())
+    check("after all that reading, no download is kept: the model was read from the extension itself", kept.length == 0, kept.join(" "))
+    const door = await browser.newPage()
+    await door.goto(extOrigin + "/index.html")
+    const policy = await door.evaluate(() => new Promise(resolve => {
+      document.addEventListener("securitypolicyviolation", event => resolve(event.violatedDirective), {once: true})
+      fetch("https://huggingface.co/").catch(() => {})
+      setTimeout(() => resolve("no violation"), 3000)
+    }))
+    await door.close()
+    check("the extension's own pages are forbidden to connect anywhere", policy.startsWith("connect-src"), policy)
+
+    // ---- an update from a version that kept voices, or a downloaded model, on disk
     const swept = await inWorker(async () => {
       const root = await navigator.storage.getDirectory()
       const old = await root.getDirectoryHandle("1.0.0", {create: true})
       const file = await (await old.getFileHandle("en_US-joe-medium.onnx", {create: true})).createWritable()
       await file.write("not really a voice")
       await file.close()
-      await forgetOldVoices()
+      const cache = await caches.open("phonon-tts-v1")
+      await cache.put("https://huggingface.co/model.q8.gguf", new Response("not really a model"))
+      await forgetOldDownloads()
       const left = []
       for await (const name of root.keys()) left.push(name)
-      return {left, model: await caches.has("phonon-tts-v1")}
+      return {left, caches: await caches.keys()}
     })
-    check("an update clears away the voices of earlier versions, and keeps the one in use", swept.left.length == 0 && swept.model, JSON.stringify(swept))
+    check("an update clears away what earlier versions downloaded", swept.left.length == 0 && swept.caches.length == 0, JSON.stringify(swept))
 
     // ---- a page with nothing to read
     const h = await open("/other?h")

@@ -1,7 +1,7 @@
 // The extension exactly as it ships (it may touch a page only after the
 // user's click), driven by a real right-click: PageReader > Read from here.
 //
-// Needs a display, xdotool and network (a clean profile downloads the voice):
+// Needs a display, xdotool and the voice model in extension/model (make model):
 //   NODE_PATH=/root/src/node_modules xvfb-run -a -s "-screen 0 1500x700x24" node tests/click.js
 
 const {execSync} = require("node:child_process")

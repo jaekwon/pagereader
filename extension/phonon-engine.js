@@ -15,7 +15,6 @@ const PARAGRAPH_PAUSE = 0.45
 const SENTENCE_PAUSE = 0.12
 
 let loading = null          // the model, once asked for
-let fetched = null          // 0..1 while the model downloads
 let run = 0                 // each reading has a number; a later one retires the earlier
 let controller = null
 let audio = null
@@ -23,25 +22,18 @@ let heard = {seconds: 0, peak: 0}
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
+// The model is read from the extension's own files (voices.js says where), so
+// Phonon's cache of downloads is switched off: there is nothing to download.
 function load() {
   if (!loading) {
-    fetched = 0
     loading = PhononTTS.load({
       lang: "en",
       model: phononModel(),
       quant: "q8",
-      voices: [],             // each voice is fetched when it is first used
-      onProgress: p => {
-        if (p.total && p.total > 10e6) fetched = p.loaded / p.total      // the weights; the rest is small
-      },
-    }).then(tts => {
-      fetched = null
-      return tts
-    }, err => {
-      loading = null
-      fetched = null
-      throw err
+      voices: [],             // each voice is read when it is first used
+      cache: false,
     })
+    loading.catch(() => { loading = null })
   }
   return loading
 }
@@ -141,9 +133,6 @@ export function stop() {
 
 export const pause = () => audio && audio.suspend()
 export const resume = () => audio && audio.resume()
-
-// How far the model's download has got (0..1), or null when it is not downloading.
-export const progress = () => fetched
 
 // What has been made so far for the reading in progress: seconds of speech, loudest sample.
 export const stats = () => heard

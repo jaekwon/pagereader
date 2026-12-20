@@ -42,9 +42,11 @@ parts are used under its licence:
 those of what it is built from, are beside it: `LICENSE-MIT`, `LICENSE-APACHE` and `THIRD_PARTY_LICENSES.md`.
 `VENDORED.md` there says where the files came from.
 
-The voice model and the voices are not in this repository or in the extension's package. The extension
-downloads them from Hugging Face the first time they speak (`gradium/phonon-31m-en` and
-`gradium/phonon-voices`, both Apache-2.0).
+The voice model and the five voices in `extension/model/` are Gradium's too: `gradium/phonon-31m-en` and
+`gradium/phonon-voices` on Hugging Face, both under the Apache License 2.0, a copy of which is
+`extension/phonon/LICENSE-APACHE`. They are unchanged, and are not kept in git: `tools/fetch-model.sh` fetches them from
+the commits it names and checks them against `extension/model/SHA256SUMS`. They ship inside the extension's
+package.
 
 ## Words in the tests
 

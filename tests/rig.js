@@ -52,8 +52,10 @@ function serve(pages, {withIcon = true} = {}) {
   return new Promise(resolve => server.listen(0, "127.0.0.1", () => resolve("http://127.0.0.1:" + server.address().port)))
 }
 
-// A Chrome with the extension in `dir` loaded, on a clean profile, so that the
-// voice is downloaded as on a first install.
+// A Chrome with the extension in `dir` loaded, on a clean profile, as on a
+// first install. It is cut off from the outside network (a proxy that is not
+// there; this machine's own sites are reached directly), because PageReader
+// has to do all of its work without it.
 async function launch(dir = extension) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "pagereader-profile-"))
   const browser = await puppeteer.launch({
@@ -61,7 +63,7 @@ async function launch(dir = extension) {
     pipe: true,
     enableExtensions: [dir],
     userDataDir: profile,
-    args: ["--no-sandbox", "--window-size=1500,700", "--window-position=0,0"],
+    args: ["--no-sandbox", "--window-size=1500,700", "--window-position=0,0", "--proxy-server=http://127.0.0.1:9"],
   })
   const isWorker = t => t.type() == "service_worker" && t.url().endsWith("/service-worker.js")
   const first = await browser.waitForTarget(isWorker, {timeout: 20000})

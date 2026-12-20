@@ -25,7 +25,7 @@ const theirs = args => !args.fromBrowser || (!!session && session.speechId != nu
 answerAs("player", {
   ping: () => true,
   getVoice: () => voiceFor(),
-  getState: () => session && {...session, progress: phonon.progress(), heard: phonon.stats()},
+  getState: () => session && {...session, heard: phonon.stats()},
 
   // speaks the text in the voice asked for, or else the chosen one, in place of whatever was being spoken
   speak({utterance, session: given, voice: voiceId}) {

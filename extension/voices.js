@@ -2,12 +2,9 @@
 // service worker (which offers them to the browser's own speech) and the
 // document that plays the speech.
 //
-// The engine is Phonon: the model and its voices are fetched from Hugging Face
-// the first time they are used, then kept by the browser. Every address is
-// pinned to a commit, so what is fetched cannot change under us.
-
-const PHONON_MODEL_REPO = "https://huggingface.co/gradium/phonon-31m-en/resolve/92741c5b07d085ff840e26fea8ce43110b87852f/"
-const PHONON_VOICES_REPO = "https://huggingface.co/gradium/phonon-voices/resolve/0ee17205f254b5abc43b266c8a0f215565c352f7/voices/"
+// The engine is Phonon. Its model and these voices come with the extension, in
+// model/: nothing is downloaded when PageReader runs. (tools/fetch-model.sh
+// puts them there when the extension is built, and says where they are from.)
 
 // A short list, chosen by measuring all 37 English voices of the catalog
 // (gradium/phonon-voices) reading the same lines: median pitch, how far the
@@ -51,14 +48,14 @@ function voiceFor(id) {
   return {...voice, rate: voice.rate * Math.pow(TONE_STEP, chosenTone())}
 }
 
-// What Phonon is told about its files.
+// What Phonon is told about its files: where they are in the extension.
 function phononModel() {
   const voices = {}
-  for (const v of VOICES) voices[v.file] = PHONON_VOICES_REPO + v.file + ".safetensors"
+  for (const v of VOICES) voices[v.file] = "model/voices/" + v.file + ".safetensors"
   return {
-    weights: {q8: PHONON_MODEL_REPO + "model.q8.gguf"},
-    tokenizer: PHONON_MODEL_REPO + "tokenizer.json",
-    config: PHONON_MODEL_REPO + "config.json",
+    weights: {q8: "model/model.q8.gguf"},
+    tokenizer: "model/tokenizer.json",
+    config: "model/config.json",
     voices,
     defaultVoice: VOICES[0].file,
   }
