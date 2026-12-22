@@ -1,8 +1,5 @@
 node_modules
 pagereader.zip
 .DS_Store
-# the voice model and the voices: fetched by tools/fetch-model.sh, checked against extension/model/SHA256SUMS
-extension/model/*.gguf
-extension/model/*.json
-extension/model/voices/
-*.part
+# the voice model and the voices the tests serve: tools/fetch-model.sh gets and checks them
+tests/model/

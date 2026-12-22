@@ -6,6 +6,7 @@ const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
 const puppeteer = require("puppeteer")
+const {standIns} = require("./net.js")
 
 const extension = path.join(__dirname, "..", "extension")
 const icon = fs.readFileSync(path.join(extension, "img", "icon.png"))
@@ -52,18 +53,35 @@ function serve(pages, {withIcon = true} = {}) {
   return new Promise(resolve => server.listen(0, "127.0.0.1", () => resolve("http://127.0.0.1:" + server.address().port)))
 }
 
+// A copy of the extension whose manifest may script any page, so that a test can start a reading without the user's
+// click that the shipped manifest (activeTab) waits for, and may speak through the browser's own speech as another
+// program would. Answers with its folder.
+function clickless(work) {
+  const dir = path.join(work, "ext")
+  fs.mkdirSync(work, {recursive: true})
+  fs.rmSync(dir, {recursive: true, force: true})
+  fs.cpSync(extension, dir, {recursive: true})
+  const file = path.join(dir, "manifest.json")
+  const manifest = JSON.parse(fs.readFileSync(file, "utf8"))
+  manifest.host_permissions = ["<all_urls>"]
+  manifest.permissions.push("tabs", "tts")
+  fs.writeFileSync(file, JSON.stringify(manifest, null, 2))
+  return dir
+}
+
 // A Chrome with the extension in `dir` loaded, on a clean profile, as on a
 // first install. It is cut off from the outside network (a proxy that is not
-// there; this machine's own sites are reached directly), because PageReader
-// has to do all of its work without it.
+// there; this machine's own sites are reached directly), but for the stand-ins
+// of the two servers PageReader talks to (net.js), whose record is `net`.
 async function launch(dir = extension) {
+  const net = await standIns()
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "pagereader-profile-"))
   const browser = await puppeteer.launch({
     headless: false,
     pipe: true,
     enableExtensions: [dir],
     userDataDir: profile,
-    args: ["--no-sandbox", "--window-size=1500,700", "--window-position=0,0", "--proxy-server=http://127.0.0.1:9"],
+    args: ["--no-sandbox", "--window-size=1500,700", "--window-position=0,0", "--proxy-server=http://127.0.0.1:9", ...net.chrome],
   })
   const isWorker = t => t.type() == "service_worker" && t.url().endsWith("/service-worker.js")
   const first = await browser.waitForTarget(isWorker, {timeout: 20000})
@@ -85,6 +103,7 @@ async function launch(dir = extension) {
   }
 
   return {
+    net,
     browser,
     origin,
     worker,
@@ -110,4 +129,4 @@ async function launch(dir = extension) {
   }
 }
 
-module.exports = {extension, sleep, waitFor, sentences, serve, launch}
+module.exports = {extension, clickless, sleep, waitFor, sentences, serve, launch}

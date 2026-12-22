@@ -6,6 +6,7 @@
 // what comes back. offscreen.js, the document it runs in, decides what is said.
 
 import {PhononTTS} from "./phonon/index.js"
+import {fetchFiles} from "./downloads.js"
 
 // How far ahead of the listener speech is made. Phonon runs several times
 // faster than it is heard; without a limit a long page would be made in full,
@@ -15,23 +16,33 @@ const PARAGRAPH_PAUSE = 0.45
 const SENTENCE_PAUSE = 0.12
 
 let loading = null          // the model, once asked for
+let fetched = null          // 0..1 while the model or a voice downloads
+let tellPercent = () => {}  // who hears how far it is: the latest reading
 let run = 0                 // each reading has a number; a later one retires the earlier
 let controller = null
 let audio = null
-let heard = {seconds: 0, peak: 0}
+let heard = {seconds: 0, peak: 0, played: 0}
 
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 
-// The model is read from the extension's own files (voices.js says where), so
-// Phonon's cache of downloads is switched off: there is nothing to download.
-function load() {
+// Phonon, with all it needs for this voice on this computer. The first time that is
+// downloaded (downloads.js), into the cache Phonon reads its files from.
+async function ready(voice) {
+  try {
+    await fetchFiles(filesFor(voice), part => {
+      const before = Math.floor(fetched * 100), percent = Math.floor(part * 100)
+      fetched = part
+      if (percent != before) tellPercent(percent)
+    })
+  } finally {
+    fetched = null
+  }
   if (!loading) {
     loading = PhononTTS.load({
       lang: "en",
       model: phononModel(),
       quant: "q8",
       voices: [],             // each voice is read when it is first used
-      cache: false,
     })
     loading.catch(() => { loading = null })
   }
@@ -45,22 +56,24 @@ function stopAudio() {
   audio = null
 }
 
-// Speaks the text in a voice from voices.js: {file, rate}. A rate under 1 plays
-// the speech that much lower and slower, which is how the stock voices, none of
-// them deep, are made deeper: the audio clock itself runs at the slower rate, so
-// the pieces still join without a seam.
-// callbacks: onStart (first sound), onAt (a sentence begins to be heard: where
-// it starts and ends in the text), onBeat (every few seconds while speaking),
-// onEnd (all of it has been heard), onError.
+// Speaks the text in a voice from voices.js. A rate under 1 plays the speech that
+// much lower and slower, which is how the stock voices, none of them deep, are
+// made deeper: the audio clock itself runs at the slower rate, so the pieces
+// still join without a seam.
+// callbacks: onDownload (how many percent of what it needs are here), onStart
+// (first sound), onAt (a sentence begins to be heard: where it starts and ends in
+// the text), onBeat (every few seconds while speaking), onEnd (all of it has been
+// heard), onError.
 export async function speak(text, voice, callbacks) {
   const mine = ++run
   stopAudio()
   const abort = controller = new AbortController()
-  heard = {seconds: 0, peak: 0}
+  heard = {seconds: 0, peak: 0, played: 0}
+  tellPercent = percent => mine == run && callbacks.onDownload(percent)
   let beat = null
   let clock = null
   try {
-    const tts = await load()
+    const tts = await ready(voice)
     if (mine != run) return
     const ctx = audio = new AudioContext({sampleRate: Math.round(tts.sampleRate * (voice.rate || 1))})
     if (ctx.state == "suspended") await ctx.resume()
@@ -69,6 +82,7 @@ export async function speak(text, voice, callbacks) {
     // sound is made ahead of being heard: say which sentence it is when its turn comes
     const due = []
     clock = setInterval(() => {
+      if (mine == run) heard.played = Math.min(ctx.currentTime, heard.seconds)
       while (mine == run && due.length && ctx.currentTime >= due[0].time - 0.03) {
         const piece = due.shift()
         callbacks.onAt(piece.start, piece.end)
@@ -134,5 +148,8 @@ export function stop() {
 export const pause = () => audio && audio.suspend()
 export const resume = () => audio && audio.resume()
 
-// What has been made so far for the reading in progress: seconds of speech, loudest sample.
+// How far a download has got (0..1), or null when nothing is downloading.
+export const progress = () => fetched
+
+// The reading in progress: seconds of speech made so far, seconds of it heard, loudest sample.
 export const stats = () => heard

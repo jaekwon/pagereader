@@ -65,7 +65,7 @@ function getReading() {
   return readingAsked
 }
 
-//Speaks the text. `about` says what it is: {tabId, pageUrl, pageTitle, hadIcon}
+//Speaks the text. `about` says what it is: {tabId, lang, pageUrl, pageTitle, hadIcon}
 //for a page, {speechId} for a request from the browser's own speech.
 async function speak(utterance, about, voice) {
   const session = {id: String(Math.random()), tabId: null, pageUrl: null, pageTitle: "", ...about, state: "loading"}
@@ -183,6 +183,10 @@ function tellBrowser(speechId, event) {
 
 answerAs("service-worker", {
   //from the player
+  onDownload({percent}) {
+    chrome.action.setBadgeText({text: percent + "%"})
+    chrome.action.setTitle({title: `PageReader is downloading its voice, ${percent}%`})
+  },
   async onStart({speechId}) {
     reading = undefined       //ask the player: it knows what just started
     const r = await getReading()
@@ -286,6 +290,21 @@ async function extractPage(tabId) {
   return results[0]?.result
 }
 
+//The language a page is in, as two or three letters: what its text looks like, or else what the page says it is.
+//The browser tells it from the text by itself, on this computer.
+async function languageOf(tabId, text) {
+  const short = lang => (/^[a-z]{2,3}(?=[-_]|$)/i.exec(lang || "") || [""])[0].toLowerCase()
+  try {
+    const guess = await chrome.i18n.detectLanguage(text.slice(0, 5000))
+    const found = guess.isReliable && guess.languages[0] && short(guess.languages[0].language)
+    if (found && found != "und") return found
+    const says = await chrome.scripting.executeScript({target: {tabId}, func: () => document.documentElement.lang})
+    return short(says[0]?.result) || "en"
+  } catch (err) {
+    return "en"
+  }
+}
+
 async function readFromTab(tab) {
   const tabId = tab.id
   lastError = null
@@ -298,9 +317,14 @@ async function readFromTab(tab) {
     awake.catch(() => {})
     const page = await extractPage(tabId)
     console.log("extracted", page && page.text.length, "characters,", page && page.mode)
-    if (!page || !page.text) throw new Error("Nothing to read on this page")
+    const lang = await languageOf(tabId, (page && page.text) || "")
     await awake
-    await speak(page.text, {tabId, pageUrl: tab.url || null, pageTitle: mark.title, hadIcon})
+    if (!page || !page.text) {
+      if (lang == "en") throw new Error("Nothing to read on this page")
+      player.ask("unread", {lang}).catch(console.error)
+      throw new Error("This page is not in English, and PageReader's voices speak only English so far")
+    }
+    await speak(page.text, {tabId, lang, pageUrl: tab.url || null, pageTitle: mark.title, hadIcon})
   } catch (err) {
     await failed(err, tabId)
     throw err
@@ -355,11 +379,9 @@ for (const what of ["pause", "resume", "stop"]) {
 
 // ---- installing, updating, starting
 
-//What earlier versions left on disk and nothing uses now: the model that versions before
-//1.3 downloaded (65 MB, in the cache Phonon keeps its downloads in), and the voices of
-//versions before 1.2 (Piper's, tens of megabytes each, in the extension's private files).
-async function forgetOldDownloads() {
-  await caches.delete("phonon-tts-v1")
+//Versions before 1.2 read other languages with Piper, whose voices (tens of megabytes
+//each) were kept in the extension's private files. Nothing uses them now.
+async function forgetOldVoices() {
   const folder = await navigator.storage.getDirectory()
   const names = []
   for await (const name of folder.keys()) names.push(name)
@@ -368,7 +390,7 @@ async function forgetOldDownloads() {
 
 chrome.runtime.onInstalled.addListener(details => {
   offerVoices()
-  if (details.reason == "update") forgetOldDownloads().catch(console.error)
+  if (details.reason == "update") forgetOldVoices().catch(console.error)
   chrome.contextMenus.removeAll(() => {
     for (const [id, title] of [["read-from-here", "Read from here"], ["stop-reading", "Stop reading"]]) {
       chrome.contextMenus.create({id, title, contexts: ["selection", "page"]})

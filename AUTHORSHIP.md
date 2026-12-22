@@ -128,6 +128,23 @@ with the model inside the package?"
 Set: version 1.3.0. The model and the voices ship inside the extension, and PageReader makes no network
 requests at all.
 
+### 2026-12-21: version 1.4.0
+
+**16.**
+
+> pagereader, i want an update that downloads from huggingface but logs to one of my servers for metrics: not which page people visit but usage only, and language, and model, and any feedback people have.
+
+**17.**
+
+> also put a link for feedback so people can suggest improvements.
+
+**18.**
+
+> also put a link for feedback so people can suggest improvements. and maybe a chat board in the bottom, like kourt.xyz has. and a clerk who answers questions and takes suggestions. i guess it doesn't need to be a separate feedback page. make the chat like kourt.xyz chat. or gno.world. user, country flag, username, anon default.
+
+Set: the voice comes from Hugging Face again, the usage counts and what they may say, and the board with its
+clerk at the foot of the popup.
+
 ## A standing rule of his that shaped the work
 
 "stop doing work on this laptop you're killing cpu... use digital ocean figure it out" (2026-10-20). So nothing
@@ -162,6 +179,11 @@ So that the line is clear, these were not asked for in so many words:
   the 64 MB file out of git, behind a script that fetches it and a list of checksums; switching off Phonon's
   cache of downloads; forbidding the extension's pages, in its manifest, from connecting anywhere; deleting the
   model that earlier versions had downloaded; and cutting the test browser off from the network.
+- **In 1.4.0.** Asking before any usage count is sent, once, in the popup (the Chrome Web Store requires it); what a
+  count holds, and that nothing ties two together; checking every download against its SHA-256 and taking a broken
+  one up where it broke; the percent on the toolbar button; keeping the board shut, and its server unasked, until
+  someone opens it; saying so when a page is in a language no voice speaks. The server's own choices are in its
+  repository.
 - **Along the way.** A fix for a new install whose first reading never spoke; `dev/reload.html`; the tests and
   their pages; the wording of the README, the Help, the privacy policy's sections on permissions and downloads,
   and the store description.

@@ -1,24 +1,20 @@
 // End-to-end check of the reading, the tab marker and the voices, in a real
 // Chrome with the extension loaded and real speech being made.
 //
-// Needs a display (Xvfb will do) and the voice model in extension/model (make model). Every
+// Needs a display (Xvfb will do) and the voice model in tests/model (make model). Every
 // run starts from a clean browser profile, cut off from the outside network (see rig.js).
 // Run where Chrome is installed:
 //   NODE_PATH=/root/src/node_modules xvfb-run -a -s "-screen 0 1500x700x24" node tests/e2e.js
 //
-// The extension is loaded from a copy whose manifest may script any page, so
-// the test can start a reading without the user's click that the shipped
-// manifest (activeTab) waits for, and may speak through the browser's own
-// speech as another program would.
+// tests/online.js has the rest: the downloads, the usage counts and the board.
 
 const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
 const {execSync} = require("node:child_process")
-const {extension, sleep, waitFor, sentences, serve, launch} = require("./rig.js")
+const {clickless, sleep, waitFor, sentences, serve, launch} = require("./rig.js")
 
 const work = process.env.PAGEREADER_E2E_DIR || path.join(os.tmpdir(), "pagereader-e2e")
-const extDir = path.join(work, "ext")
 const SPEAKING = "🔊 "
 
 let failures = 0
@@ -28,16 +24,7 @@ function check(name, ok, detail) {
 }
 
 // ---- a copy of the extension that needs no click
-fs.mkdirSync(work, {recursive: true})
-fs.rmSync(extDir, {recursive: true, force: true})
-fs.cpSync(extension, extDir, {recursive: true})
-{
-  const file = path.join(extDir, "manifest.json")
-  const manifest = JSON.parse(fs.readFileSync(file, "utf8"))
-  manifest.host_permissions = ["<all_urls>"]
-  manifest.permissions.push("tabs", "tts")
-  fs.writeFileSync(file, JSON.stringify(manifest, null, 2))
-}
+const extDir = clickless(work)
 // A stamp to prove which build is running.
 const build = String(Date.now())
 fs.appendFileSync(path.join(extDir, "service-worker.js"), `\nglobalThis.__build = "${build}"\n`)
@@ -115,7 +102,7 @@ async function main() {
     r = await waitFor(speaking(a.url), 180000)
     check("first use: the very first reading speaks, with the outside network shut off", r.ok, r.ms + " ms")
     const probe = await open("/other?outside")
-    const outside = await probe.page.evaluate(() => fetch("https://huggingface.co/", {mode: "no-cors"}).then(() => "reached", () => "shut off"))
+    const outside = await probe.page.evaluate(() => fetch("https://example.com/", {mode: "no-cors"}).then(() => "reached", () => "shut off"))
     await probe.page.close()
     check("(the test browser cannot reach the outside network)", outside == "shut off", outside)
     check("speaking: speaker before the title", r.ok && r.value.title == SPEAKING + "Tiny Voices Get Big — The Daily Example", r.value && r.value.title)
@@ -396,34 +383,19 @@ async function main() {
     check("and the program is told when they start and end", events[0] == "start" && events.at(-1) == "end" && events.includes("sentence"), events.join(" "))
     check("after which nothing is being read", (await state()) == null && (await badge()) == "", await badge())
 
-    // ---- nothing was downloaded, and nothing may be
-    const kept = await inWorker(() => caches.keys())
-    check("after all that reading, no download is kept: the model was read from the extension itself", kept.length == 0, kept.join(" "))
-    const door = await browser.newPage()
-    await door.goto(extOrigin + "/index.html")
-    const policy = await door.evaluate(() => new Promise(resolve => {
-      document.addEventListener("securitypolicyviolation", event => resolve(event.violatedDirective), {once: true})
-      fetch("https://huggingface.co/").catch(() => {})
-      setTimeout(() => resolve("no violation"), 3000)
-    }))
-    await door.close()
-    check("the extension's own pages are forbidden to connect anywhere", policy.startsWith("connect-src"), policy)
-
-    // ---- an update from a version that kept voices, or a downloaded model, on disk
+    // ---- an update from a version that kept other voices on disk
     const swept = await inWorker(async () => {
       const root = await navigator.storage.getDirectory()
       const old = await root.getDirectoryHandle("1.0.0", {create: true})
       const file = await (await old.getFileHandle("en_US-joe-medium.onnx", {create: true})).createWritable()
       await file.write("not really a voice")
       await file.close()
-      const cache = await caches.open("phonon-tts-v1")
-      await cache.put("https://huggingface.co/model.q8.gguf", new Response("not really a model"))
-      await forgetOldDownloads()
+      await forgetOldVoices()
       const left = []
       for await (const name of root.keys()) left.push(name)
-      return {left, caches: await caches.keys()}
+      return {left, model: (await (await caches.open("phonon-tts-v1")).keys()).length}
     })
-    check("an update clears away what earlier versions downloaded", swept.left.length == 0 && swept.caches.length == 0, JSON.stringify(swept))
+    check("an update clears those away, and leaves the model that is already here", swept.left.length == 0 && swept.model >= 4, JSON.stringify(swept))
 
     // ---- a page with nothing to read
     const h = await open("/other?h")

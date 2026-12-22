@@ -3,7 +3,7 @@
   "name": "__MSG_extension_name__",
   "short_name": "__MSG_extension_short_name__",
   "description": "__MSG_extension_description__",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "default_locale": "en",
   "action": {
     "default_icon": "img/icon.png",
@@ -20,7 +20,7 @@
     "offscreen"
   ],
   "content_security_policy": {
-    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self'"
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; connect-src 'self' https://huggingface.co https://*.huggingface.co https://*.hf.co https://pagereader.kourt.xyz"
   },
   "background": {
     "service_worker": "service-worker.js"
