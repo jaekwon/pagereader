@@ -52,7 +52,7 @@ Usage counts and what is written on the board are used only to improve PageReade
 
 The use of information received from Google APIs will adhere to the [Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/limited-use), including the Limited Use requirements.
 
-The website pagereader.kourt.xyz counts its visits (the country, the page, how they came) without cookies and without keeping addresses.
+The website pagereader.kourt.xyz counts its visits (the country, the page, how they came) without cookies and without keeping addresses. Only a request that fails or looks like an attack is logged with its address, for some weeks.
 
 ## Changes
 
