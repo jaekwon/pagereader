@@ -83,7 +83,7 @@ async function main() {
     await inWorker(() => stopReading())
     await quiet()
     await long.close()
-    check("no usage counts were sent or noted: nobody said yes", net.reports.length == 0 && files(/kourt/).length == 0 &&
+    check("no usage counts were sent or noted: nobody said yes", net.reports.length == 0 && files(/gno\.live/).length == 0 &&
       await pop.evaluate(() => !localStorage.getItem("usage-counts")))
 
     // ---- a voice that is not the file it should be is not used

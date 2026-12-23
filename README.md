@@ -15,10 +15,10 @@ Read web pages aloud with high quality neural text-to-speech, synthesized locall
 - What is read stays on the device.
 
 ## Feedback, and the board
-**Feedback** in the popup opens the board at its foot: a public chat for questions, ideas and trouble, where a clerk (an AI) answers and writes suggestions down. A line shows a name, anon unless you give one, and your country's flag. It is also at [pagereader.kourt.xyz](https://pagereader.kourt.xyz).
+**Feedback** in the popup opens the board at its foot: a public chat for questions, ideas and trouble, where a clerk (an AI) answers and writes suggestions down. A line shows a name, anon unless you give one, and your country's flag. It is also at [pagereader.gno.live](https://pagereader.gno.live).
 
 ## What goes online
-Three things, and the manifest forbids any other: the download of a voice; the board, while it is open; and usage counts, only for those who say yes to them (how long PageReader read, the language, the voice and model, its version; never the page, its address or its words). The totals are public: [pagereader.kourt.xyz/here](https://pagereader.kourt.xyz/here). [Privacy policy](privacy-policy.md).
+Three things, and the manifest forbids any other: the download of a voice; the board, while it is open; and usage counts, only for those who say yes to them (how long PageReader read, the language, the voice and model, its version; never the page, its address or its words). The totals are public: [pagereader.gno.live/here](https://pagereader.gno.live/here). [Privacy policy](privacy-policy.md).
 
 ## What is read
 `extension/extract.js` picks the content of the page and leaves out what is furniture: menus, ads, cookie notices, share bars, related links, footers, footnote marks, icon text, code listings, grids of numbers, and the verse numbers of a scripture (told by how the page marks them, or by their counting up one by one).
@@ -30,7 +30,7 @@ Three things, and the manifest forbids any other: the download of a voice; the b
 
 - `service-worker.js` starts and stops readings and keeps the tab marked. `offscreen.js` is the player: a hidden document that makes the speech with `phonon-engine.js` and plays it. `popup.js` is the popup. They talk through `messages.js`.
 - `phonon/` is the npm package `phonon-tts`, vendored unchanged (see `VENDORED.md` there). `phonon-engine.js` feeds it the text a sentence at a time (`sentences.js`). `voices.js` lists the voices, the model, and each file's address and checksum; `downloads.js` fetches them into the cache Phonon reads from.
-- `usage.js` keeps and sends the usage counts. `board.js` and `board.css` are the board, byte for byte the same files as on pagereader.kourt.xyz, whose server is a repository of its own.
+- `usage.js` keeps and sends the usage counts. `board.js` and `board.css` are the board, byte for byte the same files as on pagereader.gno.live, whose server is a repository of its own.
 - `marker.js` is put in the page being read: it marks the tab, and highlights the sentence being spoken, which `locate.js` finds from the notes `extract.js` keeps of where each line came from.
 - `dev/reload.html` reloads the unpacked extension when opened (`chrome-extension://<id>/dev/reload.html`), waiting for any reading to end. It is left out of the store zip.
 - `img/tab-*.png` are rendered from the `.svg` beside them by `tools/render-icons.js`.

@@ -7,7 +7,7 @@
 //
 // Loaded by the popup, where one answers, and by the player, which counts. They share localStorage.
 
-const SERVER = "https://pagereader.kourt.xyz"
+const SERVER = "https://pagereader.gno.live"
 
 // PageReader's version. The player is a hidden document, which has no chrome.runtime.getManifest.
 const versionHere = async () => (await (await fetch("manifest.json")).json()).version

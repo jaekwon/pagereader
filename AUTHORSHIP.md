@@ -145,6 +145,14 @@ requests at all.
 Set: the voice comes from Hugging Face again, the usage counts and what they may say, and the board with its
 clerk at the foot of the popup.
 
+### 2026-12-23: version 1.4.1
+
+**19.**
+
+> how about gno.live or something instead?
+
+Set: the address of PageReader's own server, pagereader.gno.live instead of pagereader.kourt.xyz.
+
 ## A standing rule of his that shaped the work
 
 "stop doing work on this laptop you're killing cpu... use digital ocean figure it out" (2026-10-20). So nothing

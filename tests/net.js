@@ -8,7 +8,7 @@ const os = require("node:os")
 const path = require("node:path")
 const {execFileSync} = require("node:child_process")
 
-const NAMES = ["huggingface.co", "us.aws.cdn.hf.co", "pagereader.kourt.xyz"]
+const NAMES = ["huggingface.co", "us.aws.cdn.hf.co", "pagereader.gno.live"]
 
 function certificate() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pagereader-cert-"))
@@ -92,7 +92,7 @@ async function standIns() {
     net.asked.push(req.method + " " + host + url.pathname)
     let body = ""
     req.on("data", more => { body += more }).on("end", () => {
-      if (host == "pagereader.kourt.xyz") return api(req, res, url, body ? JSON.parse(body) : null)
+      if (host == "pagereader.gno.live") return api(req, res, url, body ? JSON.parse(body) : null)
       // as Hugging Face does: the big files are elsewhere
       if (host == "huggingface.co" && /\/resolve\/.*\.(gguf|safetensors)$/.test(url.pathname)) {
         res.writeHead(302, {...cors(req), location: "https://us.aws.cdn.hf.co/files/" + path.basename(url.pathname)})

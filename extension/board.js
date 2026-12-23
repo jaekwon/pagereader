@@ -1,7 +1,7 @@
 // The board: PageReader's public chat, where the clerk answers. One file, byte for byte the same at the foot of
-// PageReader's popup (the pagereader repo, extension/board.js) and on pagereader.kourt.xyz (pagereader-server, web/).
+// PageReader's popup (the pagereader repo, extension/board.js) and on pagereader.gno.live (pagereader-server, web/).
 //
-//   const board = PageReaderBoard(element, {server: "https://pagereader.kourt.xyz", app: "1.4.0"})
+//   const board = PageReaderBoard(element, {server: "https://pagereader.gno.live", app: "1.4.0"})
 //   board.open()   asks the server for the latest lines, and goes on asking while the page is looked at
 //   board.close()  stops asking
 //   board.write()  puts the cursor where one types
